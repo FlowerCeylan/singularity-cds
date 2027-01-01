@@ -77,3 +77,15 @@ export function pressPlaylistIntoVinylDiscs(
     };
   });
 }
+
+/**
+ * Extracts the raw numeric NetEase song ID from either a scoped track ID
+ * (e.g. "ncm:pl:123:t1:456789" or "ncm:alb:99:t2:456789"), legacy "ncm:456789", or "456789".
+ */
+export function extractNeteaseSongId(rawTrackId: string): string | null {
+  const trimmed = rawTrackId.trim();
+  if (/^\d+$/.test(trimmed)) return trimmed;
+  const match = /:(\d+)$/.exec(trimmed);
+  return match?.[1] ?? null;
+}
+

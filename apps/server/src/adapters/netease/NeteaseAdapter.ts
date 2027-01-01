@@ -16,7 +16,11 @@ import type {
 } from '@vinyl/shared';
 import type { LibraryRepository, NeteaseAlbumUpsert } from '../../db/repository.js';
 import { assignVinylSides } from '../../scanner/sideSplitter.js';
-import { pressPlaylistIntoVinylDiscs, type RawNeteaseTrack } from './discPressing.js';
+import {
+  extractNeteaseSongId,
+  pressPlaylistIntoVinylDiscs,
+  type RawNeteaseTrack,
+} from './discPressing.js';
 
 interface NcmApiResponse {
   status?: number;
@@ -470,8 +474,8 @@ export class NeteaseAdapter {
               coverUrl: plCover,
               catalogNumber: `NCM-PL-${plId}`,
               recordLabel: '网易云音乐 · 精选黑胶',
-              tracks: disc.tracks.map((t) => ({
-                id: `ncm:${t.songId}`,
+              tracks: disc.tracks.map((t, trackIdx) => ({
+                id: `${albumId}:t${trackIdx + 1}:${t.songId}`,
                 songId: t.songId,
                 title: t.title,
                 artist: t.artist,
@@ -538,16 +542,17 @@ export class NeteaseAdapter {
             })),
           );
 
+          const recordAlbumId = `ncm:alb:${albId}`;
           albumsToPersist.push({
-            id: `ncm:alb:${albId}`,
+            id: recordAlbumId,
             title: String(albInfo.name ?? item.name ?? 'Untitled Album'),
             artist: extractArtists(albInfo.artists ?? item.artists),
             year,
             coverUrl: toHttpsUrl(albInfo.picUrl ?? item.picUrl),
             catalogNumber: `NCM-LP-${albId}`,
             recordLabel: String(albInfo.company ?? '网易云音乐 · 收藏专辑'),
-            tracks: numbered.map((t) => ({
-              id: `ncm:${t.songId}`,
+            tracks: numbered.map((t, trackIdx) => ({
+              id: `${recordAlbumId}:t${trackIdx + 1}:${t.songId}`,
               songId: t.songId,
               title: t.title,
               artist: t.artist,
@@ -591,8 +596,8 @@ export class NeteaseAdapter {
     rawTrackId: string,
     options: { forceRefresh?: boolean } = {},
   ): Promise<ResolvedNeteaseStream> {
-    const songId = rawTrackId.replace(/^ncm:/, '').trim();
-    if (!/^\d+$/.test(songId)) {
+    const songId = extractNeteaseSongId(rawTrackId);
+    if (!songId) {
       throw new Error(`Invalid NetEase song ID: ${rawTrackId}`);
     }
 

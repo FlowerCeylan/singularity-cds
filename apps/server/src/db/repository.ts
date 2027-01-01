@@ -386,13 +386,13 @@ export class LibraryRepository {
       this.db.exec('DELETE FROM netease_albums');
 
       const insertAlbum = this.db.prepare(`
-        INSERT INTO netease_albums (
+        INSERT OR REPLACE INTO netease_albums (
           id, title, artist, year, cover_url, vinyl_color, catalog_number, record_label, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       const insertTrack = this.db.prepare(`
-        INSERT INTO netease_tracks (
+        INSERT OR REPLACE INTO netease_tracks (
           id, song_id, album_id, title, artist, track_no, side,
           duration, format, lossless, sample_rate, bit_depth, bitrate, is_trial
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
