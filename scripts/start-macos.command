@@ -44,8 +44,8 @@ if ! command -v pnpm >/dev/null 2>&1; then
   fi
 fi
 
-# Install dependencies if missing or incomplete (e.g. after pulling desktop Electron package)
-if [ ! -d "node_modules" ] || [ ! -d "apps/desktop/node_modules/electron" ]; then
+# Install dependencies if missing or if Electron binary wasn't built yet
+if [ ! -d "node_modules" ] || [ ! -d "apps/desktop/node_modules/electron/dist" ]; then
   echo "[Info] Installing workspace & Electron desktop app dependencies..."
   pnpm install
 fi
