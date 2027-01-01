@@ -1,0 +1,13 @@
+{
+  "name": "@vinyl/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.mjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron": "^35.2.0"
+  }
+}

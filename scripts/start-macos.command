@@ -13,13 +13,13 @@ if [ -s "${HOME}/.nvm/nvm.sh" ]; then
   source "${HOME}/.nvm/nvm.sh"
 fi
 
-echo "=================================================="
-echo "  Singularity Turntable — macOS Launcher (MVP)"
-echo "=================================================="
+echo "========================================================"
+echo "  Singularity Turntable — macOS Desktop App Launcher"
+echo "========================================================"
 
 if ! command -v node >/dev/null 2>&1; then
   echo "[Error] Node.js not found. Please install Node.js 22.13+:"
-  echo "        brew install node@22"
+  echo "        brew install node@22 pnpm ffmpeg"
   exit 1
 fi
 
@@ -44,40 +44,17 @@ if ! command -v pnpm >/dev/null 2>&1; then
   fi
 fi
 
-if [ ! -d "node_modules" ]; then
-  echo "[Info] Installing dependencies with pnpm..."
+# Install dependencies if missing or incomplete (e.g. after pulling desktop Electron package)
+if [ ! -d "node_modules" ] || [ ! -d "apps/desktop/node_modules/electron" ]; then
+  echo "[Info] Installing workspace & Electron desktop app dependencies..."
   pnpm install
 fi
 
 if [ ! -f "apps/web/dist/index.html" ] || [ ! -f "apps/server/dist/index.js" ]; then
-  echo "[Info] Building shared, server, and web bundles..."
+  echo "[Info] Building Singularity Turntable desktop bundles..."
   pnpm build
 fi
 
-PORT="${PORT:-3001}"
-URL="http://127.0.0.1:${PORT}"
-
-echo "[Info] Starting local lossless turntable server at ${URL} ..."
-pnpm --filter @vinyl/server start &
-SERVER_PID=$!
-
-cleanup() {
-  if kill -0 "${SERVER_PID}" 2>/dev/null; then
-    kill "${SERVER_PID}" 2>/dev/null || true
-  fi
-}
-trap cleanup EXIT INT TERM
-
-for _ in $(seq 1 30); do
-  if curl -fsS "${URL}/api/health" >/dev/null 2>&1; then
-    break
-  fi
-  sleep 0.3
-done
-
-if command -v open >/dev/null 2>&1; then
-  open "${URL}"
-fi
-
-echo "[Ready] Turntable running at ${URL}. Press Ctrl+C in this window to stop."
-wait "${SERVER_PID}"
+export VINYL_NODE_BIN="$(command -v node)"
+echo "[Ready] Launching Singularity Turntable macOS Desktop App..."
+exec pnpm --filter @vinyl/desktop start

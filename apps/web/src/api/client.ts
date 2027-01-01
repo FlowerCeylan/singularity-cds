@@ -50,6 +50,9 @@ export const api = {
     }),
 
   pickMacosFolder: async (): Promise<{ absPath: string; label: string } | null> => {
+    if (typeof window !== 'undefined' && window.vinylDesktop?.pickFolder) {
+      return window.vinylDesktop.pickFolder();
+    }
     const res = await fetch('/api/roots/pick-macos', { method: 'POST' });
     if (res.status === 204) return null;
     if (!res.ok) {

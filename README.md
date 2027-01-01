@@ -39,24 +39,21 @@ echo 'export PATH="/opt/homebrew/opt/node@22/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
-### 2. 开发模式运行（前后端热更新）
+### 2. 直接启动 macOS 桌面 App（独立窗口，无浏览器）
 
 ```bash
 pnpm install
-pnpm dev
+pnpm app
 ```
 
-浏览器打开：`http://127.0.0.1:5173`（Vite 会自动将 `/api` 代理至本地 Fastify 服务 `http://127.0.0.1:3001`）。
-
-### 3. 一键双击启动（生产单端口模式）
-
-编译后由 Fastify 直接托管前后端在 `http://127.0.0.1:3001`，也可直接在 Finder 中双击：
+或者直接运行 / 在 Finder 中双击一键启动脚本（会自动安装依赖、编译并直接弹出原生 macOS 桌面 App 窗口）：
 
 ```bash
 ./scripts/start-macos.command
 ```
 
 > 首次在 Finder 中双击 `.command` 文件如遇权限提示，可先执行 `chmod +x scripts/start-macos.command`。
+> 如需前端热更新开发调试，仍可运行 `pnpm dev`。
 
 ---
 

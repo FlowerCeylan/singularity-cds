@@ -35,7 +35,8 @@ export function resolveDataDir(): string {
 }
 
 export function loadConfig(): ServerConfig {
-  const port = Number(process.env.PORT || 3001);
+  const parsedPort = process.env.PORT !== undefined ? Number(process.env.PORT) : 3001;
+  const port = Number.isFinite(parsedPort) && parsedPort >= 0 ? parsedPort : 3001;
   const host = process.env.HOST || '127.0.0.1';
   const dataDir = resolveDataDir();
   const coversDir = path.join(dataDir, 'covers');
