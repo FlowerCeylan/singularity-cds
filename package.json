@@ -9,6 +9,7 @@
     "pnpm": ">=9.0.0"
   },
   "scripts": {
+    "app": "pnpm build && pnpm --filter @vinyl/desktop start",
     "dev": "pnpm --filter @vinyl/shared build && pnpm --parallel --filter @vinyl/server --filter @vinyl/web dev",
     "dev:server": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server dev",
     "dev:web": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/web dev",

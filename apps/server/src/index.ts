@@ -60,12 +60,14 @@ async function main() {
   process.on('SIGINT', () => void shutdown());
   process.on('SIGTERM', () => void shutdown());
 
-  await app.listen({ port: config.port, host: config.host });
+  const address = await app.listen({ port: config.port, host: config.host });
 
   const ffmpeg = detectFfmpeg();
   app.log.info(
-    `Vinyl Turntable server ready at http://${config.host}:${config.port} (Node ${process.version}, ffmpeg: ${ffmpeg.available ? ffmpeg.binaryPath : 'not found'}, data: ${config.dataDir})`,
+    `Vinyl Turntable server ready at ${address} (Node ${process.version}, ffmpeg: ${ffmpeg.available ? ffmpeg.binaryPath : 'not found'}, data: ${config.dataDir})`,
   );
+  // Machine-readable readiness handshake consumed by @vinyl/desktop Electron shell
+  process.stdout.write(`VINYL_SERVER_READY ${address}\n`);
 }
 
 main().catch((err) => {

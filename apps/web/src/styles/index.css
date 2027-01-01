@@ -81,6 +81,22 @@ button:disabled {
   border-bottom: 1px solid var(--border-hairline);
 }
 
+body.is-macos-desktop .app-shell {
+  padding-top: 12px;
+}
+
+body.is-macos-desktop .top-nav {
+  padding-left: 76px;
+  padding-top: 4px;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+body.is-macos-desktop .top-nav button,
+body.is-macos-desktop .top-nav input {
+  -webkit-app-region: no-drag;
+}
+
 .nav-brand {
   display: flex;
   align-items: center;
