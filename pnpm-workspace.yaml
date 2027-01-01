@@ -2,6 +2,6 @@ packages:
   - 'packages/*'
   - 'apps/*'
 
-onlyBuiltDependencies:
-  - esbuild
-  - electron
+allowBuilds:
+  electron: true
+  esbuild: true
