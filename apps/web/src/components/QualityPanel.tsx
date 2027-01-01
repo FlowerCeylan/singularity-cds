@@ -17,6 +17,7 @@ interface QualityPanelProps {
   currentTrackIndex: number;
   currentTimeSec: number;
   isPlaying: boolean;
+  analogFxEnabled: boolean;
   onSelectSide: (side: 'A' | 'B') => void;
   onSelectTrack: (trackIndex: number) => void;
   onChangeVinylColor: (hex: string) => void;
@@ -29,6 +30,7 @@ export function QualityPanel({
   currentTrackIndex,
   currentTimeSec,
   isPlaying,
+  analogFxEnabled,
   onSelectSide,
   onSelectTrack,
   onChangeVinylColor,
@@ -44,8 +46,15 @@ export function QualityPanel({
           <Radio size={15} className="accent-icon" />
           <h2 className="panel-heading">SIGNAL MONITOR</h2>
         </div>
-        <span className="signal-badge" title="Main Web Audio playback path has zero forced EQ or coloration">
-          PURE DIRECT
+        <span
+          className={`signal-badge ${analogFxEnabled ? 'is-analog' : ''}`}
+          title={
+            analogFxEnabled
+              ? 'Analog FX active (subtle tube warmth + surface crackle)'
+              : 'Main Web Audio playback path has zero forced EQ or coloration'
+          }
+        >
+          {analogFxEnabled ? 'ANALOG FX' : 'PURE DIRECT'}
         </span>
       </div>
 
@@ -58,6 +67,14 @@ export function QualityPanel({
                 {quality.format}
                 {activeTrack?.needsTranscode ? ' → FLAC' : ''}
               </span>
+              {activeTrack?.source === 'netease' && (
+                <span className="source-pill is-netease">网易云 VIP</span>
+              )}
+              {activeTrack?.isTrial && (
+                <span className="trial-pill" title="该曲目当前仅返回 30 秒 VIP 试听片段">
+                  30s 试听片段
+                </span>
+              )}
               <span className="tier-label">{quality.tierLabel}</span>
             </div>
 

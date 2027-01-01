@@ -52,3 +52,34 @@ export interface TrackRow {
 export interface TrackWithRootRow extends TrackRow {
   root_abs_path: string;
 }
+
+export interface NeteaseAlbumRow {
+  id: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  cover_url: string | null;
+  dominant_color: string | null;
+  vinyl_color: string | null;
+  catalog_number: string | null;
+  record_label: string | null;
+  updated_at: number;
+}
+
+export interface NeteaseTrackRow {
+  id: string;
+  song_id: string;
+  album_id: string;
+  title: string;
+  artist: string;
+  track_no: number;
+  side: string;
+  duration: number;
+  format: string;
+  lossless: number;
+  sample_rate: number | null;
+  bit_depth: number | null;
+  bitrate: number | null;
+  is_trial: number;
+}
+

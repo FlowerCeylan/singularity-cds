@@ -93,3 +93,60 @@ export interface UpdatePressingInput {
   label?: string;
   dominantColor?: string;
 }
+
+export type NeteaseQualityLevel = 'hires' | 'lossless' | 'exhigh' | 'standard';
+
+export interface NeteaseProfile {
+  userId: number;
+  nickname: string;
+  avatarUrl: string | null;
+  vipType: number;
+  isVip: boolean;
+  vipLabel: string;
+}
+
+export interface NeteaseStatusResponse {
+  loggedIn: boolean;
+  profile: NeteaseProfile | null;
+  preferredLevel: NeteaseQualityLevel;
+  syncedAlbumCount: number;
+  lastSyncedAt: number | null;
+}
+
+export interface NeteaseQrInitResponse {
+  key: string;
+  qrImgBase64: string;
+  qrUrl: string;
+}
+
+export type NeteaseQrPollState =
+  | 'waiting'
+  | 'scanned'
+  | 'authorized'
+  | 'expired'
+  | 'risk_blocked'
+  | 'error';
+
+export interface NeteaseQrStatusResponse {
+  status: NeteaseQrPollState;
+  code: number;
+  message: string;
+  nickname?: string;
+  avatarUrl?: string;
+  profile?: NeteaseProfile;
+}
+
+export interface NeteaseSyncResult {
+  albums: number;
+  tracks: number;
+  playlists: number;
+  subscribedAlbums: number;
+  durationMs: number;
+}
+
+export interface NeteaseTrackStreamMeta {
+  trackId: string;
+  isTrial: boolean;
+  quality: AudioQuality;
+}
+

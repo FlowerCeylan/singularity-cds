@@ -1,7 +1,9 @@
 import { useDraggable } from '@dnd-kit/core';
 import type { RecordAlbum } from '@vinyl/shared';
-import { Disc3, FolderPlus, Music, Search } from 'lucide-react';
+import { Cloud, Disc3, FolderPlus, Music, Search } from 'lucide-react';
 import { formatDuration } from '../utils/turntableMath';
+
+export type ShelfSourceFilter = 'all' | 'local' | 'netease';
 
 interface DraggableSleeveProps {
   album: RecordAlbum;
@@ -48,6 +50,11 @@ function DraggableSleeve({ album, isLoaded, onMountAlbum }: DraggableSleeveProps
               <span>{album.title}</span>
             </div>
           )}
+          {album.source === 'netease' && (
+            <span className="sleeve-source-tag" title="网易云音乐云端黑胶">
+              网易云
+            </span>
+          )}
           <span className={`sleeve-format-tag ${isLossless ? 'is-lossless' : ''}`}>
             {primaryFormat}
           </span>
@@ -86,19 +93,25 @@ function DraggableSleeve({ album, isLoaded, onMountAlbum }: DraggableSleeveProps
 interface RecordShelfProps {
   albums: RecordAlbum[];
   loadedAlbumId: string | null;
+  sourceFilter: ShelfSourceFilter;
   searchQuery: string;
+  onSourceFilterChange: (source: ShelfSourceFilter) => void;
   onSearchChange: (q: string) => void;
   onMountAlbum: (album: RecordAlbum) => void;
   onOpenLibraryModal: () => void;
+  onOpenNeteaseModal: () => void;
 }
 
 export function RecordShelf({
   albums,
   loadedAlbumId,
+  sourceFilter,
   searchQuery,
+  onSourceFilterChange,
   onSearchChange,
   onMountAlbum,
   onOpenLibraryModal,
+  onOpenNeteaseModal,
 }: RecordShelfProps) {
   return (
     <section className="record-shelf-section" aria-label="Record shelf">
@@ -106,7 +119,27 @@ export function RecordShelf({
         <div className="shelf-heading-wrap">
           <h2>RECORD SHELF</h2>
           <span className="shelf-count">{albums.length} 张黑胶</span>
-          <span className="shelf-hint">拖拽唱片封套到转盘上，或直接点击「上盘播放」</span>
+
+          <div className="shelf-source-tabs" role="tablist" aria-label="筛选唱片来源">
+            {(
+              [
+                { id: 'all', label: '全部唱片' },
+                { id: 'local', label: '本地无损' },
+                { id: 'netease', label: '网易云 VIP' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={sourceFilter === tab.id}
+                className={`source-tab-btn ${sourceFilter === tab.id ? 'is-active' : ''}`}
+                onClick={() => onSourceFilterChange(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <label className="shelf-search">
@@ -115,7 +148,7 @@ export function RecordShelf({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="搜索专辑或艺术家..."
+            placeholder="搜索专辑、歌单或艺术家..."
             aria-label="Search records"
           />
         </label>
@@ -124,14 +157,26 @@ export function RecordShelf({
       {albums.length === 0 ? (
         <div className="shelf-empty-state">
           <Music size={30} />
-          <h3>唱片架还是空的</h3>
+          <h3>
+            {sourceFilter === 'netease'
+              ? '还没有同步网易云唱片'
+              : sourceFilter === 'local'
+                ? '还没有导入本地无损曲库'
+                : '唱片架还是空的'}
+          </h3>
           <p>
-            添加你的本地无损音乐目录（FLAC / WAV / ALAC），系统会自动分组封面并在超过 22 分钟时自动分 A/B 面。
+            支持导入本地无损目录（FLAC / WAV / ALAC）或登录你的网易云音乐黑胶 VIP，所有歌曲都会压制成 3D 黑胶唱片，拖动至转盘即可播放。
           </p>
-          <button type="button" className="primary-btn" onClick={onOpenLibraryModal}>
-            <FolderPlus size={15} />
-            导入本地音乐目录
-          </button>
+          <div className="empty-cta-row">
+            <button type="button" className="primary-btn" onClick={onOpenNeteaseModal}>
+              <Cloud size={15} />
+              登录网易云 VIP 同步歌曲
+            </button>
+            <button type="button" className="secondary-btn" onClick={onOpenLibraryModal}>
+              <FolderPlus size={15} />
+              导入本地无损目录
+            </button>
+          </div>
         </div>
       ) : (
         <div className="shelf-grid">

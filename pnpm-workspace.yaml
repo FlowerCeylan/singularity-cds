@@ -2,6 +2,10 @@ packages:
   - 'packages/*'
   - 'apps/*'
 
+strictDepBuilds: false
+
 allowBuilds:
   electron: true
   esbuild: true
+  core-js: false
+  es5-ext: false

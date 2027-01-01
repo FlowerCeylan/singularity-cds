@@ -44,17 +44,17 @@ if ! command -v pnpm >/dev/null 2>&1; then
   fi
 fi
 
-# Install dependencies if missing or if Electron binary wasn't built yet
-if [ ! -d "node_modules" ] || [ ! -d "apps/desktop/node_modules/electron/dist" ]; then
-  echo "[Info] Installing workspace & Electron desktop app dependencies..."
-  pnpm install
-fi
-
-# Rebuild whenever dist is missing or git HEAD changed since last build
+# Install & rebuild automatically whenever dependencies are missing or git HEAD changed
 CURRENT_REV="$(git rev-parse HEAD 2>/dev/null || echo 'no-git')"
 BUILT_REV="$(cat .last-build-rev 2>/dev/null || echo '')"
 
-if [ ! -f "apps/web/dist/index.html" ] || [ ! -f "apps/server/dist/index.js" ] || [ "${CURRENT_REV}" != "${BUILT_REV}" ]; then
+if [ ! -d "node_modules" ] \
+  || [ ! -d "apps/desktop/node_modules/electron/dist" ] \
+  || [ ! -d "apps/web/node_modules/three" ] \
+  || [ ! -d "apps/server/node_modules/@mf-creations/neteasecloudmusicapi" ] \
+  || [ "${CURRENT_REV}" != "${BUILT_REV}" ]; then
+  echo "[Info] Syncing workspace dependencies (Three.js 3D + NetEase VIP API + Electron)..."
+  pnpm install
   echo "[Info] Building Singularity Turntable desktop bundles..."
   pnpm build
   printf '%s\n' "${CURRENT_REV}" > .last-build-rev

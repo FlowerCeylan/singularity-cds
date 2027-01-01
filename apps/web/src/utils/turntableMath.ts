@@ -103,6 +103,20 @@ export function tonearmAngleToPlayback(
 }
 
 /**
+ * Resolves a normalized radial groove fraction [0 = outer lead-in, 1 = inner run-out]
+ * directly into `(trackIndex, track, seekSeconds)` for 3D vinyl click/drag needle dropping.
+ */
+export function radialFractionToPlayback(
+  bands: GrooveBand[],
+  radialFrac: number,
+): { trackIndex: number; track: Track; seekSeconds: number } | null {
+  if (bands.length === 0) return null;
+  const clampedFrac = Math.max(0, Math.min(1, radialFrac));
+  const angleDeg = TONEARM_OUTER_DEG + clampedFrac * (TONEARM_INNER_DEG - TONEARM_OUTER_DEG);
+  return tonearmAngleToPlayback(bands, angleDeg);
+}
+
+/**
  * IEC 60268-17 2nd-order critically-damped VU needle step response.
  * T99 ≈ 0.35s, omega0 = 6.638 / T99 (zero overshoot, natural analog inertia).
  */

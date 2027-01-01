@@ -49,4 +49,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_tracks_root_rel
 
 CREATE INDEX IF NOT EXISTS idx_tracks_album_side
   ON tracks(album_id, side, track_no);
+
+CREATE TABLE IF NOT EXISTS netease_albums (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  artist TEXT NOT NULL,
+  year INTEGER,
+  cover_url TEXT,
+  dominant_color TEXT,
+  vinyl_color TEXT DEFAULT '#111113',
+  catalog_number TEXT,
+  record_label TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS netease_tracks (
+  id TEXT PRIMARY KEY,
+  song_id TEXT NOT NULL,
+  album_id TEXT NOT NULL REFERENCES netease_albums(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  artist TEXT NOT NULL,
+  track_no INTEGER NOT NULL DEFAULT 0,
+  side TEXT NOT NULL DEFAULT 'A',
+  duration REAL NOT NULL,
+  format TEXT NOT NULL DEFAULT 'FLAC',
+  lossless INTEGER NOT NULL DEFAULT 1,
+  sample_rate INTEGER,
+  bit_depth INTEGER,
+  bitrate INTEGER,
+  is_trial INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_ncm_tracks_album_side
+  ON netease_tracks(album_id, side, track_no);
 `;

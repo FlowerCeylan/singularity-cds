@@ -11,25 +11,32 @@ import {
 import type {
   HealthResponse,
   LibraryRoot,
+  NeteaseStatusResponse,
   PlinthFinish,
   RecordAlbum,
   ScanResult,
+  Track,
   TurntableRPM,
 } from '@vinyl/shared';
-import { Disc3, FolderPlus, RefreshCw } from 'lucide-react';
+import { Cloud, Crown, Disc3, FolderPlus, RefreshCw } from 'lucide-react';
 import { api } from './api/client';
 import { audioEngine } from './audio/AudioEngine';
+import { foleyEngine } from './audio/FoleyEngine';
 import { LibraryModal } from './components/LibraryModal';
+import { NeteaseModal } from './components/NeteaseModal';
 import { QualityPanel } from './components/QualityPanel';
-import { RecordShelf } from './components/RecordShelf';
+import { RecordShelf, type ShelfSourceFilter } from './components/RecordShelf';
 import { TurntableDeck } from './components/TurntableDeck';
 
 export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [roots, setRoots] = useState<LibraryRoot[]>([]);
+  const [neteaseStatus, setNeteaseStatus] = useState<NeteaseStatusResponse | null>(null);
   const [albums, setAlbums] = useState<RecordAlbum[]>([]);
+  const [sourceFilter, setSourceFilter] = useState<ShelfSourceFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [libraryModalOpen, setLibraryModalOpen] = useState(false);
+  const [neteaseModalOpen, setNeteaseModalOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -38,6 +45,7 @@ export function App() {
   const [activeSide, setActiveSide] = useState<'A' | 'B'>('A');
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [flipTrigger, setFlipTrigger] = useState(0);
 
   // Hardware controls
   const [powerOn, setPowerOn] = useState(true);
@@ -46,9 +54,16 @@ export function App() {
   const [pitchPercent, setPitchPercent] = useState(0);
   const [cueLeverUp, setCueLeverUp] = useState(true);
   const [autoReturn, setAutoReturn] = useState(true);
+  const [dustCoverOpen, setDustCoverOpen] = useState(true);
   const [volume, setVolume] = useState(0.85);
   const [muted, setMuted] = useState(false);
   const [plinthFinish, setPlinthFinish] = useState<PlinthFinish>('silver');
+
+  // Opt-in Analog FX (strictly bypassed by default -> Pure Direct!)
+  const [analogFxEnabled, setAnalogFxEnabled] = useState(false);
+  const [warmthLevel, setWarmthLevel] = useState(0.35);
+  const [crackleLevel, setCrackleLevel] = useState(0.28);
+  const [foleyEnabled, setFoleyEnabled] = useState(true);
 
   const [draggingAlbum, setDraggingAlbum] = useState<RecordAlbum | null>(null);
 
@@ -58,9 +73,11 @@ export function App() {
     }),
   );
 
+  // Keep loadedAlbum visible even if user switches shelf filter tabs
+  const [pinnedAlbum, setPinnedAlbum] = useState<RecordAlbum | null>(null);
   const loadedAlbum = useMemo(
-    () => albums.find((a) => a.id === loadedAlbumId) ?? null,
-    [albums, loadedAlbumId],
+    () => albums.find((a) => a.id === loadedAlbumId) ?? (pinnedAlbum?.id === loadedAlbumId ? pinnedAlbum : null),
+    [albums, loadedAlbumId, pinnedAlbum],
   );
 
   const sideTracks = useMemo(() => {
@@ -77,14 +94,20 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3600);
+    const timer = window.setTimeout(() => setToast(null), 3800);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const refreshLibrary = useCallback(async (q = searchQuery) => {
-    const list = await api.listAlbums({ q });
-    setAlbums(list);
-  }, [searchQuery]);
+  const refreshLibrary = useCallback(
+    async (opts?: { source?: ShelfSourceFilter; q?: string }) => {
+      const list = await api.listAlbums({
+        source: opts?.source ?? sourceFilter,
+        q: opts?.q ?? searchQuery,
+      });
+      setAlbums(list);
+    },
+    [searchQuery, sourceFilter],
+  );
 
   const refreshRoots = useCallback(async () => {
     const list = await api.listRoots();
@@ -96,21 +119,23 @@ export function App() {
     let active = true;
     void (async () => {
       try {
-        const [h, r, a] = await Promise.all([
+        const [h, r, ncm, a] = await Promise.all([
           api.getHealth(),
           api.listRoots(),
+          api.getNeteaseStatus(),
           api.listAlbums(),
         ]);
         if (!active) return;
         setHealth(h);
         setRoots(r);
+        setNeteaseStatus(ncm);
         setAlbums(a);
       } catch (err) {
         if (!active) return;
         showToast(
           err instanceof Error
             ? `连接本地服务失败：${err.message}`
-            : '无法连接到本地服务器 (http://127.0.0.1:3001)',
+            : '无法连接到本地音频服务',
         );
       }
     })();
@@ -119,13 +144,13 @@ export function App() {
     };
   }, [showToast]);
 
-  // Debounced search refresh
+  // Debounced search & source tab refresh
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void refreshLibrary(searchQuery).catch(() => {});
-    }, 180);
+      void refreshLibrary({ source: sourceFilter, q: searchQuery }).catch(() => {});
+    }, 150);
     return () => window.clearTimeout(timer);
-  }, [searchQuery, refreshLibrary]);
+  }, [searchQuery, sourceFilter, refreshLibrary]);
 
   // Sync analog pitch / RPM to AudioEngine playbackRate
   useEffect(() => {
@@ -141,25 +166,73 @@ export function App() {
     audioEngine.setMuted(muted);
   }, [muted]);
 
+  useEffect(() => {
+    audioEngine.setAnalogFx({
+      enabled: analogFxEnabled,
+      warmthLevel,
+      crackleLevel,
+    });
+  }, [analogFxEnabled, warmthLevel, crackleLevel]);
+
+  useEffect(() => {
+    foleyEngine.setEnabled(foleyEnabled);
+  }, [foleyEnabled]);
+
+  useEffect(() => {
+    audioEngine.setNeedleOnSpinningWax(Boolean(powerOn && spinning && !cueLeverUp && loadedAlbum));
+  }, [powerOn, spinning, cueLeverUp, loadedAlbum]);
+
+  const patchTrackMetaInState = useCallback(
+    (trackId: string, meta: { isTrial: boolean; quality: Track['quality'] }) => {
+      const updateAlbum = (alb: RecordAlbum): RecordAlbum => ({
+        ...alb,
+        tracks: alb.tracks.map((t) =>
+          t.id === trackId ? { ...t, isTrial: meta.isTrial, quality: meta.quality } : t,
+        ),
+      });
+      setAlbums((prev) => prev.map(updateAlbum));
+      setPinnedAlbum((prev) => (prev ? updateAlbum(prev) : prev));
+    },
+    [],
+  );
+
   const startTrackAt = useCallback(
-    async (track: typeof activeTrack, seekSeconds = 0, shouldPlay = true) => {
+    async (track: Track | null, seekSeconds = 0, shouldPlay = true) => {
       if (!track) return;
+      foleyEngine.stopRunoutLoop();
       try {
-        await audioEngine.loadTrack(track.id, api.getLocalStreamUrl(track.id), seekSeconds);
+        // Resolve real VIP lossless quality + 30s trial status for NetEase tracks in parallel
+        if (track.source === 'netease') {
+          void api
+            .getNeteaseTrackMeta(track.id)
+            .then((meta) => {
+              patchTrackMetaInState(track.id, {
+                isTrial: meta.isTrial,
+                quality: meta.quality,
+              });
+              if (meta.isTrial) {
+                showToast(`「${track.title}」为 30 秒 VIP 试听片段`);
+              }
+            })
+            .catch(() => {});
+        }
+
+        await audioEngine.loadTrack(track.id, api.getTrackStreamUrl(track), seekSeconds);
         setCurrentTimeSec(seekSeconds);
         if (shouldPlay && powerOn) {
           setCueLeverUp(false);
           setSpinning(true);
+          foleyEngine.playStylusTouchdown();
           await audioEngine.play();
         }
       } catch (err) {
         showToast(err instanceof Error ? err.message : '音频播放失败');
       }
     },
-    [powerOn, showToast],
+    [patchTrackMetaInState, powerOn, showToast],
   );
 
-  // Attach HTMLAudioElement listeners for low-frequency HUD time updates & track transitions
+  // Attach HTMLAudioElement listeners for HUD time updates & run-out groove behavior
   useEffect(() => {
     const audio = audioEngine.getElement();
 
@@ -174,20 +247,22 @@ export function App() {
         setCurrentTrackIndex(nextIdx);
         void startTrackAt(nextTrack, 0, true);
       } else if (autoReturn) {
+        foleyEngine.playCueLever(true);
         setSpinning(false);
         setCueLeverUp(true);
         setCurrentTrackIndex(0);
         setCurrentTimeSec(0);
         showToast(`Side ${activeSide} 播放完毕，唱臂已自动归位`);
       } else {
-        // Keep platter spinning in run-out groove until user lifts tonearm
+        // Authentic vinyl run-out groove loop until user lifts tonearm
         setCueLeverUp(false);
+        foleyEngine.startRunoutLoop(rpm);
         showToast(`Side ${activeSide} 已进入尾槽（Run-out），抬起唱臂以停止`);
       }
     };
 
     const onError = () => {
-      showToast('音频流解码失败（如为 ALAC 文件，请确认已安装 ffmpeg）');
+      showToast('音频流播放失败（本地 ALAC 请确认已安装 ffmpeg；网易云曲目请确认会员状态）');
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
@@ -199,15 +274,21 @@ export function App() {
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
     };
-  }, [activeSide, autoReturn, currentTrackIndex, sideTracks, showToast, startTrackAt]);
+  }, [activeSide, autoReturn, currentTrackIndex, rpm, sideTracks, showToast, startTrackAt]);
 
   const handleMountAlbum = useCallback(
     (album: RecordAlbum) => {
+      foleyEngine.stopRunoutLoop();
+      foleyEngine.playPlatterDrop();
+      if (!dustCoverOpen) {
+        setDustCoverOpen(true);
+      }
       setLoadedAlbumId(album.id);
+      setPinnedAlbum(album);
       setActiveSide('A');
       setCurrentTrackIndex(0);
       setCurrentTimeSec(0);
-      const firstSideA = album.tracks.find((t) => t.side === 'A') ?? album.tracks[0];
+      const firstSideA = album.tracks.find((t) => t.side === 'A') ?? album.tracks[0] ?? null;
       if (firstSideA && powerOn) {
         void startTrackAt(firstSideA, 0, true);
       } else {
@@ -216,13 +297,15 @@ export function App() {
         setCueLeverUp(true);
       }
     },
-    [powerOn, startTrackAt],
+    [dustCoverOpen, powerOn, startTrackAt],
   );
 
   const handleTogglePower = () => {
     setPowerOn((prev) => {
       const next = !prev;
+      foleyEngine.playPowerClunk(next);
       if (!next) {
+        foleyEngine.stopRunoutLoop();
         audioEngine.pause();
         setSpinning(false);
         setCueLeverUp(true);
@@ -233,26 +316,30 @@ export function App() {
 
   const handleToggleStartStop = useCallback(() => {
     if (!powerOn || !loadedAlbum || !activeTrack) return;
+    foleyEngine.playSwitchClick(0.92);
     if (spinning) {
+      foleyEngine.stopRunoutLoop();
       audioEngine.pause();
       setSpinning(false);
     } else {
       setSpinning(true);
-      if (!cueLeverUp) {
-        void startTrackAt(activeTrack, currentTimeSec, true);
-      } else {
-        // Drop needle onto active track on start
-        setCueLeverUp(false);
-        void startTrackAt(activeTrack, currentTimeSec, true);
-      }
+      setCueLeverUp(false);
+      void startTrackAt(activeTrack, currentTimeSec, true);
     }
-  }, [activeTrack, cueLeverUp, currentTimeSec, loadedAlbum, powerOn, spinning, startTrackAt]);
+  }, [activeTrack, currentTimeSec, loadedAlbum, powerOn, spinning, startTrackAt]);
+
+  const handleSetRpm = (nextRpm: TurntableRPM) => {
+    foleyEngine.playSwitchClick(nextRpm === 45 ? 1.18 : 0.96);
+    setRpm(nextRpm);
+  };
 
   const handleToggleCueLever = useCallback(() => {
     if (!powerOn || !loadedAlbum || !activeTrack) return;
     setCueLeverUp((prev) => {
       const nextUp = !prev;
+      foleyEngine.playCueLever(nextUp);
       if (nextUp) {
+        foleyEngine.stopRunoutLoop();
         audioEngine.fadeForCue(true, 80);
         window.setTimeout(() => audioEngine.pause(), 85);
       } else {
@@ -265,22 +352,34 @@ export function App() {
     });
   }, [activeTrack, currentTimeSec, loadedAlbum, powerOn, spinning, startTrackAt]);
 
+  const handleToggleDustCover = () => {
+    setDustCoverOpen((prev) => {
+      const next = !prev;
+      foleyEngine.playDustCoverThud(next);
+      return next;
+    });
+  };
+
   const handleSelectSide = useCallback(
     (side: 'A' | 'B') => {
       if (!loadedAlbum) return;
       if (side === 'B' && !loadedAlbum.hasSideB) return;
+      if (side !== activeSide) {
+        setFlipTrigger((n) => n + 1);
+        foleyEngine.playPlatterDrop();
+      }
       setActiveSide(side);
       setCurrentTrackIndex(0);
       setCurrentTimeSec(0);
       const nextSideTracks = loadedAlbum.tracks.filter((t) => t.side === side);
-      const first = nextSideTracks[0];
+      const first = nextSideTracks[0] ?? null;
       if (first && powerOn && spinning) {
         void startTrackAt(first, 0, true);
       } else {
         audioEngine.stop();
       }
     },
-    [loadedAlbum, powerOn, spinning, startTrackAt],
+    [activeSide, loadedAlbum, powerOn, spinning, startTrackAt],
   );
 
   const handleFlipSide = useCallback(() => {
@@ -290,7 +389,7 @@ export function App() {
 
   const handleSelectTrack = useCallback(
     (index: number) => {
-      const track = sideTracks[index];
+      const track = sideTracks[index] ?? null;
       if (!track) return;
       setCurrentTrackIndex(index);
       void startTrackAt(track, 0, true);
@@ -300,7 +399,7 @@ export function App() {
 
   const handleNeedleDrop = useCallback(
     (trackIndex: number, seekSeconds: number) => {
-      const track = sideTracks[trackIndex];
+      const track = sideTracks[trackIndex] ?? null;
       if (!track) return;
       setCurrentTrackIndex(trackIndex);
       void startTrackAt(track, seekSeconds, true);
@@ -314,6 +413,7 @@ export function App() {
       try {
         const updated = await api.updatePressing(loadedAlbum.id, { vinylColor: hex });
         setAlbums((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+        setPinnedAlbum((prev) => (prev?.id === updated.id ? updated : prev));
       } catch (err) {
         showToast(err instanceof Error ? err.message : '更新唱片压片颜色失败');
       }
@@ -330,7 +430,7 @@ export function App() {
     try {
       const res: ScanResult = await api.scanLibrary(false);
       await refreshLibrary();
-      showToast(`扫描完成：+${res.added} 新增 / ~${res.updated} 更新 / ${res.skipped} 跳过`);
+      showToast(`本地扫描完成：+${res.added} 新增 / ~${res.updated} 更新 / ${res.skipped} 跳过`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '扫描失败');
     } finally {
@@ -338,7 +438,7 @@ export function App() {
     }
   };
 
-  // Global keyboard shortcuts (ignore when typing in inputs)
+  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -367,6 +467,8 @@ export function App() {
     }
   };
 
+  const ncmProfile = neteaseStatus?.profile ?? null;
+
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="app-shell">
@@ -375,11 +477,30 @@ export function App() {
             <Disc3 size={20} className="nav-logo-icon" />
             <div>
               <h1>Singularity Turntable</h1>
-              <span className="nav-subtitle">Personal Lossless Vinyl Deck · MVP</span>
+              <span className="nav-subtitle">SL-1200 Audiophile 3D Vinyl System</span>
             </div>
           </div>
 
           <div className="nav-actions">
+            <button
+              type="button"
+              className={`netease-nav-btn ${neteaseStatus?.loggedIn ? 'is-connected' : ''}`}
+              onClick={() => setNeteaseModalOpen(true)}
+            >
+              {ncmProfile ? (
+                <>
+                  <Crown size={14} className="vip-crown-icon" />
+                  <span>{ncmProfile.nickname}</span>
+                  <span className="nav-vip-tag">{ncmProfile.vipLabel}</span>
+                </>
+              ) : (
+                <>
+                  <Cloud size={14} />
+                  <span>登录网易云 VIP</span>
+                </>
+              )}
+            </button>
+
             <button
               type="button"
               className="ghost-btn"
@@ -387,11 +508,12 @@ export function App() {
               disabled={scanning}
             >
               <RefreshCw size={14} className={scanning ? 'spin-icon' : ''} />
-              <span>{scanning ? '扫描中...' : '刷新曲库'}</span>
+              <span>{scanning ? '扫描中...' : '刷新本地'}</span>
             </button>
+
             <button
               type="button"
-              className="primary-btn"
+              className="secondary-btn"
               onClick={() => setLibraryModalOpen(true)}
             >
               <FolderPlus size={14} />
@@ -413,24 +535,45 @@ export function App() {
               pitchPercent={pitchPercent}
               cueLeverUp={cueLeverUp}
               autoReturn={autoReturn}
+              dustCoverOpen={dustCoverOpen}
               volume={volume}
               muted={muted}
               plinthFinish={plinthFinish}
+              analogFxEnabled={analogFxEnabled}
+              warmthLevel={warmthLevel}
+              crackleLevel={crackleLevel}
+              foleyEnabled={foleyEnabled}
+              flipTrigger={flipTrigger}
               onTogglePower={handleTogglePower}
               onToggleStartStop={handleToggleStartStop}
-              onSetRpm={setRpm}
+              onSetRpm={handleSetRpm}
               onSetPitchPercent={setPitchPercent}
               onToggleCueLever={handleToggleCueLever}
-              onToggleAutoReturn={() => setAutoReturn((v) => !v)}
+              onToggleAutoReturn={() => {
+                foleyEngine.playSwitchClick(1.06);
+                setAutoReturn((v) => !v);
+              }}
+              onToggleDustCover={handleToggleDustCover}
               onFlipSide={handleFlipSide}
               onSetVolume={(v) => {
                 setMuted(false);
                 setVolume(v);
               }}
-              onToggleMute={() => setMuted((m) => !m)}
-              onTogglePlinthFinish={() =>
-                setPlinthFinish((f) => (f === 'silver' ? 'walnut' : 'silver'))
-              }
+              onToggleMute={() => {
+                foleyEngine.playSwitchClick(0.85);
+                setMuted((m) => !m);
+              }}
+              onTogglePlinthFinish={() => {
+                foleyEngine.playSwitchClick(1.1);
+                setPlinthFinish((f) => (f === 'silver' ? 'walnut' : 'silver'));
+              }}
+              onToggleAnalogFx={() => {
+                foleyEngine.playSwitchClick(1.05);
+                setAnalogFxEnabled((v) => !v);
+              }}
+              onSetWarmthLevel={setWarmthLevel}
+              onSetCrackleLevel={setCrackleLevel}
+              onToggleFoley={() => setFoleyEnabled((v) => !v)}
               onNeedleDrop={handleNeedleDrop}
             />
 
@@ -441,6 +584,7 @@ export function App() {
               currentTrackIndex={currentTrackIndex}
               currentTimeSec={currentTimeSec}
               isPlaying={spinning && powerOn && !cueLeverUp}
+              analogFxEnabled={analogFxEnabled}
               onSelectSide={handleSelectSide}
               onSelectTrack={handleSelectTrack}
               onChangeVinylColor={(hex) => void handleChangeVinylColor(hex)}
@@ -450,10 +594,13 @@ export function App() {
           <RecordShelf
             albums={albums}
             loadedAlbumId={loadedAlbumId}
+            sourceFilter={sourceFilter}
             searchQuery={searchQuery}
+            onSourceFilterChange={setSourceFilter}
             onSearchChange={setSearchQuery}
             onMountAlbum={handleMountAlbum}
             onOpenLibraryModal={() => setLibraryModalOpen(true)}
+            onOpenNeteaseModal={() => setNeteaseModalOpen(true)}
           />
         </main>
 
@@ -464,6 +611,16 @@ export function App() {
           roots={roots}
           onRootsChanged={refreshRoots}
           onScanCompleted={async () => {
+            await refreshLibrary();
+          }}
+        />
+
+        <NeteaseModal
+          open={neteaseModalOpen}
+          onClose={() => setNeteaseModalOpen(false)}
+          status={neteaseStatus}
+          onStatusChanged={setNeteaseStatus}
+          onSynced={async () => {
             await refreshLibrary();
           }}
         />

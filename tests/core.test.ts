@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { createDatabase } from '../apps/server/src/db/client.ts';
 import { LibraryRepository } from '../apps/server/src/db/repository.ts';
+import { pressPlaylistIntoVinylDiscs } from '../apps/server/src/adapters/netease/discPressing.ts';
 import { assignVinylSides } from '../apps/server/src/scanner/sideSplitter.ts';
 import { parseSingleRange } from '../apps/server/src/utils/range.ts';
 import {
@@ -13,6 +14,7 @@ import {
   computeGrooveBands,
   dbfsToNormalizedVU,
   playbackToTonearmAngle,
+  radialFractionToPlayback,
   stepCriticallyDampedVU,
   tonearmAngleToPlayback,
 } from '../apps/web/src/utils/turntableMath.ts';
@@ -161,5 +163,135 @@ describe('Turntable groove geometry & IEC 60268-17 VU ballistics', () => {
       assert.ok(x <= target + 1e-6, `Expected no overshoot, got ${x} > ${target}`);
     }
     assert.ok(Math.abs(x - target) < 0.01);
+  });
+});
+
+describe('NetEase VIP playlist vinyl pressing & SQLite unification', () => {
+  it('splits long playlists (>12 tracks or >44 min) into Disc 1 / Disc 2 with Side A/B', () => {
+    const raw = Array.from({ length: 16 }, (_, i) => ({
+      songId: String(1000 + i),
+      title: `Song ${i + 1}`,
+      artist: 'NCM Artist',
+      durationSec: 210, // 3.5 min each -> 12 tracks = 42 min (Disc 1), 4 tracks = 14 min (Disc 2)
+    }));
+
+    const discs = pressPlaylistIntoVinylDiscs(raw);
+    assert.equal(discs.length, 2);
+    assert.equal(discs[0]!.tracks.length, 12);
+    assert.equal(discs[1]!.tracks.length, 4);
+    assert.ok(discs[0]!.tracks.some((t) => t.side === 'B'));
+    assert.ok(discs[1]!.tracks.every((t) => t.side === 'A'));
+  });
+
+  it('persists synced NetEase records in node:sqlite and preserves custom wax color across re-syncs', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vinyl-ncm-test-'));
+    try {
+      const db = createDatabase(path.join(tmpDir, 'ncm.sqlite'));
+      const repo = new LibraryRepository(db);
+
+      repo.replaceNeteaseLibrary([
+        {
+          id: 'ncm:pl:999',
+          title: '我喜欢的音乐',
+          artist: 'VIP User',
+          coverUrl: 'https://p1.music.126.net/demo.jpg',
+          tracks: [
+            {
+              id: 'ncm:12345',
+              songId: '12345',
+              title: 'Blue in Green',
+              artist: 'Miles Davis',
+              trackNo: 1,
+              side: 'A',
+              duration: 337,
+              format: 'FLAC',
+              lossless: true,
+              sampleRate: 96000,
+              bitDepth: 24,
+              bitrate: 2400,
+            },
+          ],
+        },
+      ]);
+
+      const ncmAlbums = repo.listAlbums({ source: 'netease' });
+      assert.equal(ncmAlbums.length, 1);
+      assert.equal(ncmAlbums[0]!.source, 'netease');
+      assert.ok(ncmAlbums[0]!.coverUrl?.startsWith('/api/netease/cover?url='));
+
+      repo.updateAlbumPressing('ncm:pl:999', { vinylColor: '#4f1219' });
+      repo.updateNeteaseTrackStreamInfo('12345', {
+        format: 'FLAC',
+        lossless: true,
+        sampleRate: 96000,
+        bitDepth: 24,
+        bitrate: 2800,
+        isTrial: true,
+      });
+
+      const afterTrial = repo.getAlbumById('ncm:pl:999');
+      assert.equal(afterTrial?.pressing?.vinylColor, '#4f1219');
+      assert.equal(afterTrial?.tracks[0]?.isTrial, true);
+
+      // Re-sync should preserve custom vinyl wax color
+      repo.replaceNeteaseLibrary([
+        {
+          id: 'ncm:pl:999',
+          title: '我喜欢的音乐',
+          artist: 'VIP User',
+          coverUrl: 'https://p1.music.126.net/demo.jpg',
+          tracks: [
+            {
+              id: 'ncm:12345',
+              songId: '12345',
+              title: 'Blue in Green',
+              artist: 'Miles Davis',
+              trackNo: 1,
+              side: 'A',
+              duration: 337,
+              format: 'FLAC',
+              lossless: true,
+            },
+          ],
+        },
+      ]);
+
+      assert.equal(repo.getAlbumById('ncm:pl:999')?.pressing?.vinylColor, '#4f1219');
+      db.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('maps 3D vinyl radial groove fractions directly onto track timestamps', () => {
+    const bands = computeGrooveBands([
+      {
+        id: 'ncm:1',
+        albumId: 'ncm:pl:1',
+        source: 'netease',
+        title: 'Opening',
+        artist: 'Artist',
+        trackNo: 1,
+        side: 'A',
+        duration: 180,
+        quality: { format: 'FLAC', lossless: true, tierLabel: 'SQ FLAC' },
+      },
+      {
+        id: 'ncm:2',
+        albumId: 'ncm:pl:1',
+        source: 'netease',
+        title: 'Finale',
+        artist: 'Artist',
+        trackNo: 2,
+        side: 'A',
+        duration: 180,
+        quality: { format: 'FLAC', lossless: true, tierLabel: 'SQ FLAC' },
+      },
+    ]);
+
+    const outer = radialFractionToPlayback(bands, 0.1);
+    const inner = radialFractionToPlayback(bands, 0.85);
+    assert.equal(outer?.trackIndex, 0);
+    assert.equal(inner?.trackIndex, 1);
   });
 });
