@@ -67,7 +67,7 @@ async function main() {
     `Vinyl Turntable server ready at ${address} (Node ${process.version}, ffmpeg: ${ffmpeg.available ? ffmpeg.binaryPath : 'not found'}, data: ${config.dataDir})`,
   );
   // Machine-readable readiness handshake consumed by @vinyl/desktop Electron shell
-  process.stdout.write(`VINYL_SERVER_READY ${address}\n`);
+  process.stdout.write(`\nVINYL_SERVER_READY ${address}\n`);
 }
 
 main().catch((err) => {

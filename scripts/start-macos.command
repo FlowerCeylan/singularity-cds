@@ -50,9 +50,14 @@ if [ ! -d "node_modules" ] || [ ! -d "apps/desktop/node_modules/electron/dist" ]
   pnpm install
 fi
 
-if [ ! -f "apps/web/dist/index.html" ] || [ ! -f "apps/server/dist/index.js" ]; then
+# Rebuild whenever dist is missing or git HEAD changed since last build
+CURRENT_REV="$(git rev-parse HEAD 2>/dev/null || echo 'no-git')"
+BUILT_REV="$(cat .last-build-rev 2>/dev/null || echo '')"
+
+if [ ! -f "apps/web/dist/index.html" ] || [ ! -f "apps/server/dist/index.js" ] || [ "${CURRENT_REV}" != "${BUILT_REV}" ]; then
   echo "[Info] Building Singularity Turntable desktop bundles..."
   pnpm build
+  printf '%s\n' "${CURRENT_REV}" > .last-build-rev
 fi
 
 export VINYL_NODE_BIN="$(command -v node)"
