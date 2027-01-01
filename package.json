@@ -1,0 +1,29 @@
+{
+  "name": "vinyl-player",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal audiophile vinyl turntable with lossless local streaming, tactile hardware physics, and pure-direct Web Audio playback.",
+  "engines": {
+    "node": ">=22.13.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @vinyl/shared build && pnpm --parallel --filter @vinyl/server --filter @vinyl/web dev",
+    "dev:server": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server dev",
+    "dev:web": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/web dev",
+    "build": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server build && pnpm --filter @vinyl/web build",
+    "start": "pnpm --filter @vinyl/server start",
+    "test": "node --test tests/core.test.ts",
+    "typecheck": "pnpm --filter @vinyl/shared typecheck && pnpm --filter @vinyl/server typecheck && pnpm --filter @vinyl/web typecheck",
+    "lint": "eslint packages apps"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "eslint": "^9.25.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.0.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.0"
+  }
+}

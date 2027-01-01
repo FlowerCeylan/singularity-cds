@@ -1,0 +1,74 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import { loadConfig } from './config.js';
+import { createDatabase } from './db/client.js';
+import { LibraryRepository } from './db/repository.js';
+import { registerLibraryRoutes } from './routes/library.js';
+import { registerStreamRoutes } from './routes/stream.js';
+import { LibraryWatcher } from './scanner/watcher.js';
+import { detectFfmpeg } from './utils/ffmpeg.js';
+
+async function main() {
+  const config = loadConfig();
+  const db = createDatabase(config.dbPath);
+  const repo = new LibraryRepository(db);
+  const watcher = new LibraryWatcher(db, config.coversDir);
+
+  const app = Fastify({
+    logger: {
+      level: process.env.LOG_LEVEL || 'info',
+    },
+  });
+
+  await app.register(cors, {
+    origin: true,
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    exposedHeaders: ['Accept-Ranges', 'Content-Range', 'Content-Length'],
+  });
+
+  registerLibraryRoutes(app, { config, db, repo, watcher });
+  registerStreamRoutes(app, { repo });
+
+  // In production / standalone macOS mode, serve the built frontend directly from Fastify
+  if (fs.existsSync(path.join(config.webDistDir, 'index.html'))) {
+    await app.register(fastifyStatic, {
+      root: config.webDistDir,
+      prefix: '/',
+      wildcard: false,
+    });
+
+    app.setNotFoundHandler((request, reply) => {
+      if (request.url.startsWith('/api/')) {
+        return reply.code(404).send({ error: 'API route not found' });
+      }
+      return reply.sendFile('index.html');
+    });
+  }
+
+  watcher.start();
+
+  const shutdown = async () => {
+    await watcher.stop();
+    await app.close();
+    db.close();
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+
+  await app.listen({ port: config.port, host: config.host });
+
+  const ffmpeg = detectFfmpeg();
+  app.log.info(
+    `Vinyl Turntable server ready at http://${config.host}:${config.port} (Node ${process.version}, ffmpeg: ${ffmpeg.available ? ffmpeg.binaryPath : 'not found'}, data: ${config.dataDir})`,
+  );
+}
+
+main().catch((err) => {
+  console.error('[server] Fatal startup error:', err);
+  process.exit(1);
+});
