@@ -8,6 +8,8 @@ import { LibraryRepository } from '../apps/server/src/db/repository.ts';
 import {
   extractNeteaseSongId,
   pressPlaylistIntoVinylDiscs,
+  resolveAudioMimeType,
+  sanitizeNeteaseCookie,
 } from '../apps/server/src/adapters/netease/discPressing.ts';
 import { assignVinylSides } from '../apps/server/src/scanner/sideSplitter.ts';
 import { parseSingleRange } from '../apps/server/src/utils/range.ts';
@@ -356,5 +358,32 @@ describe('NetEase duplicate song across multiple playlists regression', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('NetEase cookie sanitization & audio MIME normalization', () => {
+  it('strips Set-Cookie metadata attributes and appends os=pc', () => {
+    const dirtyQrCookie =
+      'MUSIC_U=abc123token; Max-Age=1296000; Expires=Fri, 15 Jan 2027 00:00:00 GMT; Path=/; HTTPOnly;; __csrf=csrf999; Path=/; SameSite=Lax';
+    assert.equal(
+      sanitizeNeteaseCookie(dirtyQrCookie),
+      'MUSIC_U=abc123token; __csrf=csrf999; os=pc',
+    );
+    assert.equal(sanitizeNeteaseCookie('bare_music_u_value'), 'MUSIC_U=bare_music_u_value; os=pc');
+  });
+
+  it('never passes application/octet-stream to Electron HTMLAudioElement', () => {
+    assert.equal(
+      resolveAudioMimeType('FLAC', 'http://m701.music.126.net/abc.flac', 'application/octet-stream'),
+      'audio/flac',
+    );
+    assert.equal(
+      resolveAudioMimeType('MP3', 'http://m8.music.126.net/abc.mp3', 'binary/octet-stream'),
+      'audio/mpeg',
+    );
+    assert.equal(
+      resolveAudioMimeType('MP3', 'http://m8.music.126.net/abc.mp3', 'audio/mpeg; charset=utf-8'),
+      'audio/mpeg',
+    );
   });
 });

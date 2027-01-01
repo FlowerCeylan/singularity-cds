@@ -16,9 +16,11 @@ import type {
 } from '@vinyl/shared';
 import type { LibraryRepository, NeteaseAlbumUpsert } from '../../db/repository.js';
 import { assignVinylSides } from '../../scanner/sideSplitter.js';
+import { detectFfmpeg } from '../../utils/ffmpeg.js';
 import {
   extractNeteaseSongId,
   pressPlaylistIntoVinylDiscs,
+  sanitizeNeteaseCookie,
   type RawNeteaseTrack,
 } from './discPressing.js';
 
@@ -41,6 +43,7 @@ interface NcmModule {
   album_sublist: NcmApiFn;
   album: NcmApiFn;
   song_url_v1: NcmApiFn;
+  song_url?: NcmApiFn;
 }
 
 interface PersistedSession {
@@ -77,19 +80,6 @@ function ensureTmpTokens(): void {
       }
     }
   }
-}
-
-function normalizeCookieInput(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  if (trimmed.includes('=')) {
-    return trimmed
-      .split(';')
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .join('; ');
-  }
-  return `MUSIC_U=${trimmed}`;
 }
 
 function formatVipLabel(vipType: number): string {
@@ -192,7 +182,7 @@ export class NeteaseAdapter {
         const raw = fs.readFileSync(this.sessionPath, 'utf8');
         const parsed = JSON.parse(raw) as Partial<PersistedSession>;
         return {
-          cookie: typeof parsed.cookie === 'string' ? parsed.cookie : '',
+          cookie: typeof parsed.cookie === 'string' ? sanitizeNeteaseCookie(parsed.cookie) : '',
           profile: parsed.profile ?? null,
           preferredLevel: parsed.preferredLevel ?? 'lossless',
           lastSyncedAt: typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : null,
@@ -342,14 +332,15 @@ export class NeteaseAdapter {
   }
 
   async loginWithCookie(rawCookie: string): Promise<NeteaseProfile> {
-    const normalized = normalizeCookieInput(rawCookie);
+    const normalized = sanitizeNeteaseCookie(rawCookie);
     if (!normalized) {
       throw new Error('Cookie 不能为空');
     }
     return this.verifyAndStoreCookie(normalized);
   }
 
-  private async verifyAndStoreCookie(cookie: string): Promise<NeteaseProfile> {
+  private async verifyAndStoreCookie(rawCookie: string): Promise<NeteaseProfile> {
+    const cookie = sanitizeNeteaseCookie(rawCookie);
     const api = this.getApi();
     const statusRes = await api.login_status({ cookie, timestamp: Date.now() });
     const statusBody = (statusRes.body ?? {}) as {
@@ -591,6 +582,8 @@ export class NeteaseAdapter {
 
   /**
    * Resolves a fresh playable CDN URL for a NetEase song on demand (never persisted long-term).
+   * Keeps the exact CDN protocol (many NetEase CDN nodes are HTTP-only), retries with randomCNIP
+   * and legacy song_url if needed, and prefers Electron-native FLAC/MP3 when ffmpeg is unavailable.
    */
   async resolveStreamUrl(
     rawTrackId: string,
@@ -609,6 +602,7 @@ export class NeteaseAdapter {
     }
 
     const api = this.getApi();
+    const ffmpegAvailable = detectFfmpeg().available;
     const fallbackChain: NeteaseQualityLevel[] =
       level === 'hires'
         ? ['hires', 'lossless', 'exhigh', 'standard']
@@ -618,25 +612,29 @@ export class NeteaseAdapter {
             ? ['exhigh', 'standard']
             : ['standard'];
 
-    for (const candidateLevel of fallbackChain) {
-      const res = await api.song_url_v1({
-        id: songId,
-        level: candidateLevel,
-        cookie: this.session.cookie,
-      });
-
-      const list = ((res.body ?? {}) as { data?: Array<Record<string, unknown>> }).data ?? [];
-      const item = list[0];
-      const streamUrl = toHttpsUrl(item?.url);
-      if (!item || !streamUrl) {
-        continue;
-      }
+    const tryPickItem = (
+      item: Record<string, unknown> | undefined,
+      candidateLevel: string,
+    ): ResolvedNeteaseStream | null => {
+      const rawUrl = typeof item?.url === 'string' ? item.url.trim() : '';
+      if (!item || !rawUrl) return null;
 
       const rawLevel = String(item.level ?? candidateLevel);
       const { format, lossless } = normalizeAudioFormat(item.type, rawLevel);
+      // Stock Electron cannot decode proprietary AAC/M4A natively unless ffmpeg transcodes it
+      if (format === 'AAC' && !ffmpegAvailable) {
+        return null;
+      }
+
       const isTrial = Boolean(item.freeTrialInfo);
       const bitrate = item.br ? Math.round(Number(item.br) / 1000) : undefined;
-      const sampleRate = item.sr ? Math.round(Number(item.sr)) : lossless ? (rawLevel === 'hires' ? 96000 : 44100) : 44100;
+      const sampleRate = item.sr
+        ? Math.round(Number(item.sr))
+        : lossless
+          ? rawLevel === 'hires'
+            ? 96000
+            : 44100
+          : 44100;
       const bitDepth = lossless ? (rawLevel === 'hires' ? 24 : 16) : undefined;
 
       const quality = buildQualityObj({
@@ -648,7 +646,6 @@ export class NeteaseAdapter {
         isTrial,
       });
 
-      // Persist latest real audio quality + VIP trial flag to SQLite for QualityPanel readout
       this.repo.updateNeteaseTrackStreamInfo(songId, {
         format,
         lossless,
@@ -660,7 +657,7 @@ export class NeteaseAdapter {
 
       const resolved: ResolvedNeteaseStream = {
         songId,
-        url: streamUrl,
+        url: rawUrl,
         format,
         lossless,
         sampleRate,
@@ -672,9 +669,47 @@ export class NeteaseAdapter {
       };
       this.urlCache.set(cacheKey, resolved);
       return resolved;
+    };
+
+    // Pass 1: Direct request with user's VIP cookie
+    // Pass 2: Retry with randomCNIP: true (helps when Mac is behind VPN / overseas IP)
+    for (const randomCNIP of [false, true]) {
+      for (const candidateLevel of fallbackChain) {
+        try {
+          const res = await api.song_url_v1({
+            id: songId,
+            level: candidateLevel,
+            cookie: this.session.cookie,
+            ...(randomCNIP ? { randomCNIP: true } : {}),
+          });
+
+          const list = ((res.body ?? {}) as { data?: Array<Record<string, unknown>> }).data ?? [];
+          const picked = tryPickItem(list[0], candidateLevel);
+          if (picked) return picked;
+        } catch {
+          // Try next fallback tier
+        }
+      }
     }
 
-    throw new Error('该曲目暂无可用音源（可能需要黑胶 VIP 或受版权限制）');
+    // Pass 3: Legacy song_url fallback (returns reliable MP3/FLAC CDN URLs for older tracks)
+    if (api.song_url) {
+      try {
+        const legacyRes = await api.song_url({
+          id: songId,
+          br: 999000,
+          cookie: this.session.cookie,
+          randomCNIP: true,
+        });
+        const list = ((legacyRes.body ?? {}) as { data?: Array<Record<string, unknown>> }).data ?? [];
+        const picked = tryPickItem(list[0], 'exhigh');
+        if (picked) return picked;
+      } catch {
+        // Fall through to error
+      }
+    }
+
+    throw new Error('该曲目暂无可用音源（可能受版权限制或需黑胶 VIP，或请检查网络代理设置）');
   }
 
   /**

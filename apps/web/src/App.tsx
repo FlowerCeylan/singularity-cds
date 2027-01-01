@@ -201,20 +201,17 @@ export function App() {
       if (!track) return;
       foleyEngine.stopRunoutLoop();
       try {
-        // Resolve real VIP lossless quality + 30s trial status for NetEase tracks in parallel
+        // Resolve & warm the signed NetEase CDN URL first so stream proxy hits cache
+        // and any copyright / VIP error surfaces cleanly instead of raw "no supported sources".
         if (track.source === 'netease') {
-          void api
-            .getNeteaseTrackMeta(track.id)
-            .then((meta) => {
-              patchTrackMetaInState(track.id, {
-                isTrial: meta.isTrial,
-                quality: meta.quality,
-              });
-              if (meta.isTrial) {
-                showToast(`「${track.title}」为 30 秒 VIP 试听片段`);
-              }
-            })
-            .catch(() => {});
+          const meta = await api.getNeteaseTrackMeta(track.id);
+          patchTrackMetaInState(track.id, {
+            isTrial: meta.isTrial,
+            quality: meta.quality,
+          });
+          if (meta.isTrial) {
+            showToast(`「${track.title}」为 30 秒 VIP 试听片段`);
+          }
         }
 
         await audioEngine.loadTrack(track.id, api.getTrackStreamUrl(track), seekSeconds);
@@ -226,6 +223,8 @@ export function App() {
           await audioEngine.play();
         }
       } catch (err) {
+        setSpinning(false);
+        setCueLeverUp(true);
         showToast(err instanceof Error ? err.message : '音频播放失败');
       }
     },
