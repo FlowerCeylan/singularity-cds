@@ -5,7 +5,10 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { createDatabase } from '../apps/server/src/db/client.ts';
 import { LibraryRepository } from '../apps/server/src/db/repository.ts';
-import { pressPlaylistIntoVinylDiscs } from '../apps/server/src/adapters/netease/discPressing.ts';
+import {
+  extractNeteaseSongId,
+  pressPlaylistIntoVinylDiscs,
+} from '../apps/server/src/adapters/netease/discPressing.ts';
 import { assignVinylSides } from '../apps/server/src/scanner/sideSplitter.ts';
 import { parseSingleRange } from '../apps/server/src/utils/range.ts';
 import {
@@ -293,5 +296,65 @@ describe('NetEase VIP playlist vinyl pressing & SQLite unification', () => {
     const inner = radialFractionToPlayback(bands, 0.85);
     assert.equal(outer?.trackIndex, 0);
     assert.equal(inner?.trackIndex, 1);
+  });
+});
+
+describe('NetEase duplicate song across multiple playlists regression', () => {
+  it('allows the same NetEase songId across multiple playlists/albums and extracts raw songId cleanly', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vinyl-ncm-dup-'));
+    try {
+      const db = createDatabase(path.join(tmpDir, 'dup.sqlite'));
+      const repo = new LibraryRepository(db);
+
+      const saved = repo.replaceNeteaseLibrary([
+        {
+          id: 'ncm:pl:101',
+          title: '我喜欢的音乐',
+          artist: 'User',
+          tracks: [
+            {
+              id: 'ncm:pl:101:t1:555666',
+              songId: '555666',
+              title: 'Shared Song',
+              artist: 'Artist A',
+              trackNo: 1,
+              side: 'A',
+              duration: 240,
+              format: 'FLAC',
+              lossless: true,
+            },
+          ],
+        },
+        {
+          id: 'ncm:pl:202',
+          title: '深夜爵士',
+          artist: 'User',
+          tracks: [
+            {
+              id: 'ncm:pl:202:t1:555666',
+              songId: '555666',
+              title: 'Shared Song',
+              artist: 'Artist A',
+              trackNo: 1,
+              side: 'A',
+              duration: 240,
+              format: 'FLAC',
+              lossless: true,
+            },
+          ],
+        },
+      ]);
+
+      assert.equal(saved.albums, 2);
+      assert.equal(saved.tracks, 2);
+      assert.equal(extractNeteaseSongId('ncm:pl:101:t1:555666'), '555666');
+      assert.equal(extractNeteaseSongId('ncm:pl:101:d2:t8:555666'), '555666');
+      assert.equal(extractNeteaseSongId('ncm:555666'), '555666');
+      assert.equal(extractNeteaseSongId('555666'), '555666');
+      assert.equal(extractNeteaseSongId('invalid-id'), null);
+      db.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
