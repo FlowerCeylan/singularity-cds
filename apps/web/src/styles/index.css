@@ -1797,3 +1797,899 @@ body.is-macos-desktop .top-nav input {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================================
+   Photorealistic 3D Hardware Turntable Stage & Skeuomorphic Preamp Console
+   ========================================================================= */
+
+.hifi-turntable-unit {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid rgba(255, 245, 228, 0.14);
+  background: #100f0e;
+  box-shadow:
+    0 32px 72px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.turntable-stage-frame {
+  position: relative;
+  width: 100%;
+  height: 465px;
+  background: radial-gradient(ellipse at 50% 45%, #1c1a17 0%, #100f0e 75%);
+  transition: box-shadow 180ms ease;
+}
+
+.turntable-stage-frame.is-drop-target {
+  box-shadow: inset 0 0 0 3px var(--accent-amber), inset 0 0 42px rgba(226, 155, 56, 0.35);
+}
+
+.turntable-3d-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-overlay-bar {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.camera-pills,
+.stage-right-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.camera-icon {
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.hud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 248, 238, 0.14);
+  background: rgba(18, 17, 15, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #c8c2b7;
+  font-size: 11px;
+  font-weight: 500;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.hud-chip:hover {
+  border-color: rgba(255, 248, 238, 0.3);
+  color: #fff;
+}
+
+.hud-chip.is-active {
+  border-color: rgba(226, 155, 56, 0.6);
+  background: rgba(226, 155, 56, 0.18);
+  color: #f6c976;
+}
+
+.scene-scrub-hud {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  background: rgba(16, 15, 13, 0.92);
+  border: 1px solid var(--accent-amber);
+  border-radius: var(--radius-md);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.scene-empty-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(16, 15, 13, 0.72);
+  border: 1px solid rgba(255, 248, 238, 0.12);
+  color: #b8b2a6;
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.webgl-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+/* =========================================================================
+   Skeuomorphic Brushed-Metal Preamp Faceplate (McIntosh / Luxman / Braun)
+   ========================================================================= */
+
+.preamp-faceplate {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(250px, 1.05fr) minmax(220px, 0.95fr) minmax(230px, 1fr);
+  gap: 16px;
+  padding: 18px 22px 20px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #272523 0%, #1a1917 50%, #131211 100%);
+  border-top: 2px solid rgba(255, 245, 230, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Machined Corner Hex Chassis Screws */
+.chassis-screw {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #7d7972 0%, #3a3834 65%, #1c1b19 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+.chassis-screw::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  right: 2px;
+  height: 1.5px;
+  background: rgba(0, 0, 0, 0.72);
+  transform: translateY(-50%) rotate(32deg);
+}
+
+.chassis-screw.tl { top: 8px; left: 8px; }
+.chassis-screw.tr { top: 8px; right: 8px; }
+.chassis-screw.bl { bottom: 8px; left: 8px; }
+.chassis-screw.br { bottom: 8px; right: 8px; }
+
+.console-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(10, 10, 9, 0.45);
+  border: 1px solid rgba(255, 248, 238, 0.07);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.block-engraving {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #8c867c;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.9);
+}
+
+.hardware-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+/* Machined Beveled Aluminum Push Switches */
+.metal-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  border: 1px solid #090908;
+  background: linear-gradient(180deg, #43403c 0%, #2a2825 55%, #1e1d1b 100%);
+  color: #dcd7ce;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 3px 0 #0a0a09,
+    0 5px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.metal-switch:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65), 0 1px 0 #0a0a09;
+}
+
+.metal-switch .led-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3d221c;
+}
+
+.power-switch.is-on .led-dot {
+  background: #ff542e;
+  box-shadow: 0 0 8px 2px rgba(255, 84, 46, 0.85);
+}
+
+.start-switch {
+  flex: 1;
+  justify-content: center;
+  background: linear-gradient(180deg, #dad7d0 0%, #b3b0a8 55%, #99968e 100%);
+  color: #161513;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 3px 0 #45433f,
+    0 5px 10px rgba(0, 0, 0, 0.45);
+}
+
+.start-switch.is-engaged {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, #2d2a26 0%, #1b1917 100%);
+  color: var(--accent-amber);
+  border-color: rgba(226, 155, 56, 0.5);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), 0 0 12px rgba(226, 155, 56, 0.25);
+}
+
+.rpm-metal-pair {
+  display: inline-flex;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid #0b0a09;
+  box-shadow: 0 2px 0 #0a0a09;
+}
+
+.metal-micro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  border: 1px solid #0c0b0a;
+  background: linear-gradient(180deg, #33312e 0%, #201f1d 100%);
+  color: #a8a298;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 0 #0a0a09;
+}
+
+.rpm-metal-pair .metal-micro {
+  border-radius: 0;
+  border: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.metal-micro.is-active {
+  color: var(--accent-amber);
+  background: linear-gradient(180deg, #26231e 0%, #191714 100%);
+  box-shadow: inset 0 -2px 0 var(--accent-amber), inset 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.metal-micro.is-muted {
+  color: #f87171;
+}
+
+.flip-micro {
+  color: #f5dfb0;
+  border-color: rgba(226, 155, 56, 0.35);
+}
+
+/* Recessed Pitch Fader Channel */
+.pitch-fader-recess {
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: #11100f;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+}
+
+.pitch-fader-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: #8c867c;
+  margin-bottom: 5px;
+}
+
+.quartz-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1c1b19;
+  color: #d6d2c9;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.quartz-led {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2c352d;
+}
+
+.quartz-pill.is-locked {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.4);
+}
+
+.quartz-pill.is-locked .quartz-led {
+  background: #4ade80;
+  box-shadow: 0 0 7px rgba(74, 222, 128, 0.85);
+}
+
+.fader-track-input {
+  width: 100%;
+  accent-color: #c9c6be;
+  height: 5px;
+  cursor: pointer;
+}
+
+/* Pure Direct / Analog Brass Mode Toggle */
+.preamp-top-toggles {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mode-brass-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border: 1px solid rgba(94, 179, 122, 0.42);
+  background: rgba(94, 179, 122, 0.14);
+  color: #6ee7a0;
+}
+
+.mode-brass-toggle.is-analog {
+  border-color: rgba(226, 155, 56, 0.55);
+  background: rgba(226, 155, 56, 0.2);
+  color: #f6c976;
+}
+
+/* Machined Knurled Aluminum Rotary Potentiometers */
+.rotary-knobs-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  align-items: center;
+  justify-items: center;
+  padding-top: 2px;
+}
+
+.rotary-knob-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  user-select: none;
+}
+
+.rotary-knob-unit.is-disabled {
+  opacity: 0.42;
+}
+
+.knob-title {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #9e988d;
+}
+
+.knob-bezel {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #090908 0%, #1d1c1a 78%, #34322e 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.65),
+    inset 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.knob-scale-dots {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from -135deg,
+    rgba(245, 240, 230, 0.48) 0deg 2deg,
+    transparent 2deg 27deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  pointer-events: none;
+}
+
+.knob-cap {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background:
+    conic-gradient(
+      from 20deg,
+      #78756e 0deg,
+      #dfddd6 55deg,
+      #8b8880 125deg,
+      #e6e4dd 215deg,
+      #6a6760 300deg,
+      #78756e 360deg
+    );
+  border: 2px solid #2b2926;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.65),
+    0 3px 8px rgba(0, 0, 0, 0.7);
+}
+
+.knob-indicator-notch {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 2.5px;
+  height: 11px;
+  margin-left: -1.25px;
+  border-radius: 2px;
+  background: #141312;
+  box-shadow: 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+.knob-readout {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--accent-amber);
+}
+
+/* =========================================================================
+   NetEase Cloud Music VIP Integration Styles
+   ========================================================================= */
+
+.netease-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(217, 62, 54, 0.55);
+  background: rgba(217, 62, 54, 0.16);
+  color: #ffb8b3;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.netease-nav-btn:hover {
+  background: rgba(217, 62, 54, 0.26);
+  border-color: rgba(235, 87, 78, 0.8);
+  color: #fff;
+}
+
+.netease-nav-btn.is-connected {
+  border-color: rgba(226, 155, 56, 0.5);
+  background: rgba(226, 155, 56, 0.14);
+  color: #f6e7c8;
+}
+
+.vip-crown-icon {
+  color: var(--accent-amber);
+}
+
+.nav-vip-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #d93e36 0%, #9b221c 100%);
+  color: #fff5f4;
+}
+
+.signal-badge.is-analog {
+  background: rgba(226, 155, 56, 0.16);
+  color: var(--accent-amber);
+  border-color: rgba(226, 155, 56, 0.4);
+}
+
+.source-pill.is-netease {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(217, 62, 54, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(217, 62, 54, 0.45);
+}
+
+.trial-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.shelf-source-tabs {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: #121110;
+  border: 1px solid var(--border-hairline);
+}
+
+.source-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+.source-tab-btn.is-active {
+  background: #282521;
+  color: var(--accent-amber);
+}
+
+.sleeve-source-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(196, 36, 30, 0.9);
+  color: #fff;
+}
+
+.empty-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* NetEase Login & Sync Modal */
+.ncm-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ncm-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: #131211;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ncm-tab-btn.is-active {
+  border-color: rgba(226, 155, 56, 0.55);
+  background: rgba(226, 155, 56, 0.14);
+  color: var(--text-primary);
+}
+
+.ncm-qr-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 10px;
+  border-radius: var(--radius-md);
+  background: #131211;
+  border: 1px solid var(--border-hairline);
+}
+
+.ncm-qr-frame {
+  position: relative;
+  width: 192px;
+  height: 192px;
+  border-radius: 10px;
+  padding: 8px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ncm-qr-frame img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ncm-qr-placeholder {
+  color: #57534e;
+}
+
+.ncm-qr-refresh-overlay {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: rgba(15, 14, 13, 0.86);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ncm-qr-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.ncm-qr-status p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ncm-scanned-user {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-green);
+}
+
+.ncm-cookie-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ncm-cookie-help {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.ncm-cookie-help code {
+  font-family: var(--font-mono);
+  background: #121110;
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: var(--accent-amber);
+}
+
+.ncm-cookie-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: #121110;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.ncm-profile-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: #121110;
+  border: 1px solid var(--border-strong);
+}
+
+.ncm-profile-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ncm-avatar,
+.ncm-avatar-fallback {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(226, 155, 56, 0.5);
+  background: #272522;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.ncm-profile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ncm-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ncm-vip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #2b2926;
+  color: var(--text-secondary);
+}
+
+.ncm-vip-badge.is-vip {
+  background: linear-gradient(135deg, #c9332b 0%, #7d1914 100%);
+  color: #fff3e6;
+}
+
+.ncm-sync-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ncm-quality-section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ncm-quality-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ncm-quality-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: #121110;
+  text-align: left;
+}
+
+.ncm-quality-card strong {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.ncm-quality-card span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.ncm-quality-card.is-selected {
+  border-color: rgba(226, 155, 56, 0.65);
+  background: rgba(226, 155, 56, 0.14);
+}
+
+.ncm-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: rgba(226, 155, 56, 0.08);
+  border: 1px solid rgba(226, 155, 56, 0.25);
+}
+
+.ncm-sync-bar p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1180px) {
+  .preamp-faceplate {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .preamp-knobs-block {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 780px) {
+  .turntable-stage-frame {
+    height: 360px;
+  }
+
+  .preamp-faceplate {
+    grid-template-columns: 1fr;
+  }
+
+  .preamp-knobs-block {
+    grid-column: span 1;
+  }
+
+  .ncm-quality-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ncm-sync-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

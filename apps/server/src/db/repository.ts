@@ -10,32 +10,76 @@ import type {
   Track,
   UpdatePressingInput,
 } from '@vinyl/shared';
-import type { AlbumRow, LibraryRootRow, TrackRow, TrackWithRootRow } from '../db/client.js';
+import type {
+  AlbumRow,
+  LibraryRootRow,
+  NeteaseAlbumRow,
+  NeteaseTrackRow,
+  TrackRow,
+  TrackWithRootRow,
+} from './client.js';
 
-function formatTierLabel(row: TrackRow): string {
-  const fmt = row.format as AudioFormat;
-  const lossless = row.lossless === 1;
-  const srKhz = row.sample_rate
-    ? Number((row.sample_rate / 1000).toFixed(row.sample_rate % 1000 === 0 ? 0 : 1))
-    : null;
-
-  if (lossless) {
-    const isHiRes =
-      (row.bit_depth && row.bit_depth >= 24) || (row.sample_rate && row.sample_rate > 48000);
-    const prefix = isHiRes ? 'Hi-Res' : 'Lossless';
-    const specs: string[] = [];
-    if (row.bit_depth) specs.push(`${row.bit_depth}bit`);
-    if (srKhz) specs.push(`${srKhz}kHz`);
-    const specStr = specs.length > 0 ? `${specs.join(' / ')} ` : '';
-    const transcodeNote = row.needs_transcode === 1 ? ' → FLAC' : '';
-    return `${prefix} ${specStr}${fmt}${transcodeNote}`.trim();
-  }
-
-  const kbps = row.bitrate ? `${row.bitrate}kbps ` : '';
-  return `${kbps}${fmt}`.trim();
+export interface NeteaseAlbumUpsert {
+  id: string;
+  title: string;
+  artist: string;
+  year?: number | null;
+  coverUrl?: string | null;
+  catalogNumber?: string | null;
+  recordLabel?: string | null;
+  tracks: Array<{
+    id: string;
+    songId: string;
+    title: string;
+    artist: string;
+    trackNo: number;
+    side: 'A' | 'B';
+    duration: number;
+    format: AudioFormat;
+    lossless: boolean;
+    sampleRate?: number | null;
+    bitDepth?: number | null;
+    bitrate?: number | null;
+    isTrial?: boolean;
+  }>;
 }
 
-function mapTrack(row: TrackRow): Track {
+function formatTierLabel(params: {
+  format: string;
+  lossless: number;
+  sample_rate: number | null;
+  bit_depth: number | null;
+  bitrate: number | null;
+  needs_transcode?: number;
+  is_trial?: number;
+}): string {
+  const fmt = params.format as AudioFormat;
+  const lossless = params.lossless === 1;
+  const srKhz = params.sample_rate
+    ? Number((params.sample_rate / 1000).toFixed(params.sample_rate % 1000 === 0 ? 0 : 1))
+    : null;
+
+  let base: string;
+  if (lossless) {
+    const isHiRes =
+      (params.bit_depth && params.bit_depth >= 24) ||
+      (params.sample_rate && params.sample_rate > 48000);
+    const prefix = isHiRes ? 'Hi-Res' : 'Lossless';
+    const specs: string[] = [];
+    if (params.bit_depth) specs.push(`${params.bit_depth}bit`);
+    if (srKhz) specs.push(`${srKhz}kHz`);
+    const specStr = specs.length > 0 ? `${specs.join(' / ')} ` : '';
+    const transcodeNote = params.needs_transcode === 1 ? ' → FLAC' : '';
+    base = `${prefix} ${specStr}${fmt}${transcodeNote}`.trim();
+  } else {
+    const kbps = params.bitrate ? `${params.bitrate}kbps ` : '';
+    base = `${kbps}${fmt}`.trim();
+  }
+
+  return params.is_trial === 1 ? `${base} (30s 试听)` : base;
+}
+
+function mapLocalTrack(row: TrackRow): Track {
   const quality: AudioQuality = {
     format: (row.format as AudioFormat) || 'UNKNOWN',
     lossless: row.lossless === 1,
@@ -59,7 +103,7 @@ function mapTrack(row: TrackRow): Track {
   };
 }
 
-function mapAlbum(row: AlbumRow, tracks: Track[]): RecordAlbum {
+function mapLocalAlbum(row: AlbumRow, tracks: Track[]): RecordAlbum {
   const totalDuration = tracks.reduce((sum, t) => sum + t.duration, 0);
   const hasSideB = tracks.some((t) => t.side === 'B');
 
@@ -75,6 +119,55 @@ function mapAlbum(row: AlbumRow, tracks: Track[]): RecordAlbum {
     pressing: {
       catalogNumber: row.catalog_number ?? undefined,
       label: row.record_label ?? undefined,
+      dominantColor: row.dominant_color ?? undefined,
+      vinylColor: row.vinyl_color ?? '#111113',
+    },
+    tracks,
+  };
+}
+
+function mapNeteaseTrack(row: NeteaseTrackRow): Track {
+  const quality: AudioQuality = {
+    format: (row.format as AudioFormat) || 'FLAC',
+    lossless: row.lossless === 1,
+    sampleRate: row.sample_rate ?? undefined,
+    bitDepth: row.bit_depth ?? undefined,
+    bitrate: row.bitrate ?? undefined,
+    tierLabel: formatTierLabel(row),
+  };
+
+  return {
+    id: row.id,
+    albumId: row.album_id,
+    source: 'netease',
+    title: row.title,
+    artist: row.artist,
+    trackNo: row.track_no,
+    side: row.side === 'B' ? 'B' : 'A',
+    duration: row.duration,
+    quality,
+    isTrial: row.is_trial === 1,
+  };
+}
+
+function mapNeteaseAlbum(row: NeteaseAlbumRow, tracks: Track[]): RecordAlbum {
+  const totalDuration = tracks.reduce((sum, t) => sum + t.duration, 0);
+  const hasSideB = tracks.some((t) => t.side === 'B');
+
+  return {
+    id: row.id,
+    source: 'netease',
+    title: row.title,
+    artist: row.artist,
+    year: row.year ?? undefined,
+    coverUrl: row.cover_url
+      ? `/api/netease/cover?url=${encodeURIComponent(row.cover_url)}`
+      : null,
+    totalDuration,
+    hasSideB,
+    pressing: {
+      catalogNumber: row.catalog_number ?? undefined,
+      label: row.record_label ?? 'NetEase Cloud Music',
       dominantColor: row.dominant_color ?? undefined,
       vinylColor: row.vinyl_color ?? '#111113',
     },
@@ -139,17 +232,12 @@ export class LibraryRepository {
     return false;
   }
 
-  listAlbums(filters: { source?: string; q?: string } = {}): RecordAlbum[] {
+  private listLocalAlbums(q?: string): RecordAlbum[] {
     const clauses: string[] = [];
     const params: string[] = [];
 
-    if (filters.source && filters.source !== 'all') {
-      clauses.push('source = ?');
-      params.push(filters.source);
-    }
-
-    if (filters.q && filters.q.trim().length > 0) {
-      const pattern = `%${filters.q.trim().toLowerCase()}%`;
+    if (q && q.trim().length > 0) {
+      const pattern = `%${q.trim().toLowerCase()}%`;
       clauses.push('(LOWER(title) LIKE ? OR LOWER(artist) LIKE ?)');
       params.push(pattern, pattern);
     }
@@ -168,14 +256,72 @@ export class LibraryRepository {
     const tracksByAlbum = new Map<string, Track[]>();
     for (const row of allTrackRows) {
       const list = tracksByAlbum.get(row.album_id) ?? [];
-      list.push(mapTrack(row));
+      list.push(mapLocalTrack(row));
       tracksByAlbum.set(row.album_id, list);
     }
 
-    return albumRows.map((a) => mapAlbum(a, tracksByAlbum.get(a.id) ?? []));
+    return albumRows.map((a) => mapLocalAlbum(a, tracksByAlbum.get(a.id) ?? []));
+  }
+
+  private listNeteaseAlbums(q?: string): RecordAlbum[] {
+    const clauses: string[] = [];
+    const params: string[] = [];
+
+    if (q && q.trim().length > 0) {
+      const pattern = `%${q.trim().toLowerCase()}%`;
+      clauses.push('(LOWER(title) LIKE ? OR LOWER(artist) LIKE ?)');
+      params.push(pattern, pattern);
+    }
+
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const albumRows = this.db
+      .prepare(`SELECT * FROM netease_albums ${whereSql} ORDER BY updated_at DESC, title ASC`)
+      .all(...params) as unknown as NeteaseAlbumRow[];
+
+    if (albumRows.length === 0) return [];
+
+    const allTrackRows = this.db
+      .prepare('SELECT * FROM netease_tracks ORDER BY side ASC, track_no ASC')
+      .all() as unknown as NeteaseTrackRow[];
+
+    const tracksByAlbum = new Map<string, Track[]>();
+    for (const row of allTrackRows) {
+      const list = tracksByAlbum.get(row.album_id) ?? [];
+      list.push(mapNeteaseTrack(row));
+      tracksByAlbum.set(row.album_id, list);
+    }
+
+    return albumRows.map((a) => mapNeteaseAlbum(a, tracksByAlbum.get(a.id) ?? []));
+  }
+
+  listAlbums(filters: { source?: string; q?: string } = {}): RecordAlbum[] {
+    const source = filters.source || 'all';
+    const result: RecordAlbum[] = [];
+
+    if (source === 'all' || source === 'local') {
+      result.push(...this.listLocalAlbums(filters.q));
+    }
+    if (source === 'all' || source === 'netease') {
+      result.push(...this.listNeteaseAlbums(filters.q));
+    }
+
+    return result;
   }
 
   getAlbumById(id: string): RecordAlbum | null {
+    if (id.startsWith('ncm:')) {
+      const albumRow = this.db
+        .prepare('SELECT * FROM netease_albums WHERE id = ?')
+        .get(id) as unknown as NeteaseAlbumRow | undefined;
+      if (!albumRow) return null;
+
+      const trackRows = this.db
+        .prepare('SELECT * FROM netease_tracks WHERE album_id = ? ORDER BY side ASC, track_no ASC')
+        .all(id) as unknown as NeteaseTrackRow[];
+
+      return mapNeteaseAlbum(albumRow, trackRows.map(mapNeteaseTrack));
+    }
+
     const albumRow = this.db
       .prepare('SELECT * FROM albums WHERE id = ?')
       .get(id) as unknown as AlbumRow | undefined;
@@ -188,19 +334,20 @@ export class LibraryRepository {
       )
       .all(id) as unknown as TrackRow[];
 
-    return mapAlbum(albumRow, trackRows.map(mapTrack));
+    return mapLocalAlbum(albumRow, trackRows.map(mapLocalTrack));
   }
 
   updateAlbumPressing(id: string, input: UpdatePressingInput): RecordAlbum | null {
+    const table = id.startsWith('ncm:') ? 'netease_albums' : 'albums';
     const existing = this.db
-      .prepare('SELECT * FROM albums WHERE id = ?')
-      .get(id) as unknown as AlbumRow | undefined;
+      .prepare(`SELECT id FROM ${table} WHERE id = ?`)
+      .get(id) as unknown as { id: string } | undefined;
 
     if (!existing) return null;
 
     this.db
       .prepare(
-        `UPDATE albums SET
+        `UPDATE ${table} SET
           vinyl_color = COALESCE(?, vinyl_color),
           catalog_number = COALESCE(?, catalog_number),
           record_label = COALESCE(?, record_label),
@@ -218,6 +365,128 @@ export class LibraryRepository {
       );
 
     return this.getAlbumById(id);
+  }
+
+  replaceNeteaseLibrary(albums: NeteaseAlbumUpsert[]): { albums: number; tracks: number } {
+    // Preserve any user-customized wax vinyl_color across syncs
+    const existingColors = new Map<string, string>();
+    const colorRows = this.db
+      .prepare('SELECT id, vinyl_color FROM netease_albums WHERE vinyl_color IS NOT NULL')
+      .all() as unknown as Array<{ id: string; vinyl_color: string }>;
+    for (const row of colorRows) {
+      existingColors.set(row.id, row.vinyl_color);
+    }
+
+    const now = Date.now();
+    let trackCount = 0;
+
+    this.db.exec('BEGIN');
+    try {
+      this.db.exec('DELETE FROM netease_tracks');
+      this.db.exec('DELETE FROM netease_albums');
+
+      const insertAlbum = this.db.prepare(`
+        INSERT INTO netease_albums (
+          id, title, artist, year, cover_url, vinyl_color, catalog_number, record_label, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      const insertTrack = this.db.prepare(`
+        INSERT INTO netease_tracks (
+          id, song_id, album_id, title, artist, track_no, side,
+          duration, format, lossless, sample_rate, bit_depth, bitrate, is_trial
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      for (let i = 0; i < albums.length; i++) {
+        const alb = albums[i]!;
+        const savedColor = existingColors.get(alb.id) ?? '#111113';
+        // Descending timestamp preserves synced display order (Favorites first, then playlists & albums)
+        insertAlbum.run(
+          alb.id,
+          alb.title,
+          alb.artist,
+          alb.year ?? null,
+          alb.coverUrl ?? null,
+          savedColor,
+          alb.catalogNumber ?? null,
+          alb.recordLabel ?? 'NetEase Cloud Music',
+          now - i,
+        );
+
+        for (const t of alb.tracks) {
+          insertTrack.run(
+            t.id,
+            t.songId,
+            alb.id,
+            t.title,
+            t.artist,
+            t.trackNo,
+            t.side,
+            t.duration,
+            t.format,
+            t.lossless ? 1 : 0,
+            t.sampleRate ?? null,
+            t.bitDepth ?? null,
+            t.bitrate ?? null,
+            t.isTrial ? 1 : 0,
+          );
+          trackCount++;
+        }
+      }
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    return { albums: albums.length, tracks: trackCount };
+  }
+
+  clearNeteaseLibrary(): void {
+    this.db.exec('DELETE FROM netease_tracks');
+    this.db.exec('DELETE FROM netease_albums');
+  }
+
+  countNeteaseAlbums(): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS count FROM netease_albums')
+      .get() as unknown as { count: number } | undefined;
+    return row?.count ?? 0;
+  }
+
+  updateNeteaseTrackStreamInfo(
+    songId: string,
+    info: {
+      format: AudioFormat;
+      lossless: boolean;
+      sampleRate?: number;
+      bitDepth?: number;
+      bitrate?: number;
+      isTrial: boolean;
+    },
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE netease_tracks SET
+          format = ?,
+          lossless = ?,
+          sample_rate = COALESCE(?, sample_rate),
+          bit_depth = COALESCE(?, bit_depth),
+          bitrate = COALESCE(?, bitrate),
+          is_trial = ?
+        WHERE song_id = ?`,
+      )
+      .run(
+        info.format,
+        info.lossless ? 1 : 0,
+        info.sampleRate ?? null,
+        info.bitDepth ?? null,
+        info.bitrate ?? null,
+        info.isTrial ? 1 : 0,
+        songId,
+      );
   }
 
   getTrackWithRoot(trackId: string): { row: TrackWithRootRow; absFilePath: string } | null {

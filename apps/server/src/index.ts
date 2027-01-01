@@ -8,6 +8,8 @@ import { createDatabase } from './db/client.js';
 import { LibraryRepository } from './db/repository.js';
 import { registerLibraryRoutes } from './routes/library.js';
 import { registerStreamRoutes } from './routes/stream.js';
+import { NeteaseAdapter } from './adapters/netease/NeteaseAdapter.js';
+import { registerNeteaseRoutes } from './adapters/netease/routes.js';
 import { LibraryWatcher } from './scanner/watcher.js';
 import { detectFfmpeg } from './utils/ffmpeg.js';
 
@@ -15,6 +17,7 @@ async function main() {
   const config = loadConfig();
   const db = createDatabase(config.dbPath);
   const repo = new LibraryRepository(db);
+  const netease = new NeteaseAdapter(config.dataDir, config.coversDir, repo);
   const watcher = new LibraryWatcher(db, config.coversDir);
 
   const app = Fastify({
@@ -31,6 +34,7 @@ async function main() {
 
   registerLibraryRoutes(app, { config, db, repo, watcher });
   registerStreamRoutes(app, { repo });
+  registerNeteaseRoutes(app, { netease });
 
   // In production / standalone macOS mode, serve the built frontend directly from Fastify
   if (fs.existsSync(path.join(config.webDistDir, 'index.html'))) {

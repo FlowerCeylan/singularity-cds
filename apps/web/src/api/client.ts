@@ -1,8 +1,16 @@
 import type {
   HealthResponse,
   LibraryRoot,
+  NeteaseProfile,
+  NeteaseQrInitResponse,
+  NeteaseQrStatusResponse,
+  NeteaseQualityLevel,
+  NeteaseStatusResponse,
+  NeteaseSyncResult,
+  NeteaseTrackStreamMeta,
   RecordAlbum,
   ScanResult,
+  Track,
   UpdatePressingInput,
 } from '@vinyl/shared';
 
@@ -82,5 +90,49 @@ export const api = {
       body: JSON.stringify(input),
     }),
 
-  getLocalStreamUrl: (trackId: string) => `/api/stream/local/${encodeURIComponent(trackId)}`,
+  getTrackStreamUrl: (track: Pick<Track, 'id' | 'source'>) => {
+    if (track.source === 'netease') {
+      return `/api/stream/netease/${encodeURIComponent(track.id)}`;
+    }
+    return `/api/stream/local/${encodeURIComponent(track.id)}`;
+  },
+
+  // NetEase Cloud Music VIP endpoints
+  getNeteaseStatus: () => requestJson<NeteaseStatusResponse>('/api/netease/status'),
+
+  initNeteaseQr: () =>
+    requestJson<NeteaseQrInitResponse>('/api/netease/qr/init', { method: 'POST' }),
+
+  pollNeteaseQr: (key: string) =>
+    requestJson<NeteaseQrStatusResponse>(
+      `/api/netease/qr/status?key=${encodeURIComponent(key)}`,
+    ),
+
+  loginNeteaseCookie: (cookie: string) =>
+    requestJson<{ profile: NeteaseProfile; status: NeteaseStatusResponse }>(
+      '/api/netease/login/cookie',
+      {
+        method: 'POST',
+        body: JSON.stringify({ cookie }),
+      },
+    ),
+
+  logoutNetease: () =>
+    requestJson<{ ok: boolean; status: NeteaseStatusResponse }>('/api/netease/logout', {
+      method: 'POST',
+    }),
+
+  updateNeteaseSettings: (preferredLevel: NeteaseQualityLevel) =>
+    requestJson<NeteaseStatusResponse>('/api/netease/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ preferredLevel }),
+    }),
+
+  syncNeteaseLibrary: () =>
+    requestJson<NeteaseSyncResult>('/api/netease/sync', { method: 'POST' }),
+
+  getNeteaseTrackMeta: (trackId: string) =>
+    requestJson<NeteaseTrackStreamMeta>(
+      `/api/netease/track-meta/${encodeURIComponent(trackId)}`,
+    ),
 };

@@ -26,3 +26,12 @@ export const albumsQuerySchema = z.object({
   source: z.enum(['all', 'local', 'netease']).optional().default('all'),
   q: z.string().optional().default(''),
 });
+
+export const neteaseCookieLoginSchema = z.object({
+  cookie: z.string().trim().min(10, '请输入有效的 MUSIC_U Cookie'),
+});
+
+export const neteaseSettingsSchema = z.object({
+  preferredLevel: z.enum(['hires', 'lossless', 'exhigh', 'standard']),
+});
+
