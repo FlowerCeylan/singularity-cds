@@ -89,3 +89,79 @@ export function extractNeteaseSongId(rawTrackId: string): string | null {
   return match?.[1] ?? null;
 }
 
+const SET_COOKIE_ATTRS = new Set([
+  'max-age',
+  'expires',
+  'path',
+  'domain',
+  'httponly',
+  'secure',
+  'samesite',
+  'priority',
+  'partitioned',
+]);
+
+/**
+ * Cleans raw NetEase QR Set-Cookie strings (which contain `Max-Age=...; Expires=...; Path=/; HTTPOnly;;`)
+ * or bare MUSIC_U tokens into a clean `key=value; ...; os=pc` Cookie header required by song_url_v1.
+ */
+export function sanitizeNeteaseCookie(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+
+  if (!trimmed.includes('=')) {
+    return `MUSIC_U=${trimmed}; os=pc`;
+  }
+
+  const pairs = new Map<string, string>();
+  // Split on semicolons (including double semicolons `;;` returned by NeteaseCloudMusicApi QR login)
+  for (const segment of trimmed.split(';')) {
+    const part = segment.trim();
+    if (!part) continue;
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (!key || !val) continue;
+    if (SET_COOKIE_ATTRS.has(key.toLowerCase())) continue;
+    pairs.set(key, val);
+  }
+
+  if (pairs.size === 0) return '';
+  if (!pairs.has('os')) {
+    pairs.set('os', 'pc');
+  }
+
+  return Array.from(pairs.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
+/**
+ * Returns a Chromium/Electron-supported audio/* MIME type, never forwarding
+ * `application/octet-stream` which causes HTMLAudioElement "no supported sources".
+ */
+export function resolveAudioMimeType(
+  format: string,
+  streamUrl: string,
+  upstreamContentType?: string | null,
+): string {
+  const cleanUpstream = (upstreamContentType || '').split(';')[0]?.trim().toLowerCase() || '';
+  if (
+    cleanUpstream.startsWith('audio/') &&
+    cleanUpstream !== 'audio/octet-stream' &&
+    cleanUpstream !== 'audio/x-m4a'
+  ) {
+    return cleanUpstream;
+  }
+
+  const lowerUrl = streamUrl.split('?')[0]?.toLowerCase() || '';
+  if (format === 'FLAC' || lowerUrl.endsWith('.flac')) return 'audio/flac';
+  if (format === 'WAV' || lowerUrl.endsWith('.wav')) return 'audio/wav';
+  if (format === 'OGG' || lowerUrl.endsWith('.ogg')) return 'audio/ogg';
+  if (format === 'OPUS' || lowerUrl.endsWith('.opus')) return 'audio/opus';
+  if (format === 'AAC' || lowerUrl.endsWith('.m4a') || lowerUrl.endsWith('.aac')) return 'audio/mp4';
+  return 'audio/mpeg';
+}
+
+

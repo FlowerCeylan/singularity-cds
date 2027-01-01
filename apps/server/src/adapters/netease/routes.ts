@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
@@ -7,7 +8,15 @@ import {
   neteaseSettingsSchema,
   type NeteaseTrackStreamMeta,
 } from '@vinyl/shared';
+import { detectFfmpeg } from '../../utils/ffmpeg.js';
+import { resolveAudioMimeType } from './discPressing.js';
 import type { NeteaseAdapter } from './NeteaseAdapter.js';
+
+function swapProtocol(url: string): string | null {
+  if (url.startsWith('https://')) return `http://${url.slice('https://'.length)}`;
+  if (url.startsWith('http://')) return `https://${url.slice('http://'.length)}`;
+  return null;
+}
 
 export function registerNeteaseRoutes(
   app: FastifyInstance,
@@ -86,7 +95,7 @@ export function registerNeteaseRoutes(
     try {
       const resolved = await netease.resolveStreamUrl(id);
       const payload: NeteaseTrackStreamMeta = {
-        trackId: id.startsWith('ncm:') ? id : `ncm:${resolved.songId}`,
+        trackId: id,
         isTrial: resolved.isTrial,
         quality: resolved.quality,
       };
@@ -123,8 +132,8 @@ export function registerNeteaseRoutes(
 
   /**
    * Universal HTTP 206 Partial Content + CORS streaming proxy for NetEase CDN.
-   * Forwards browser Range requests, preserves 206/Content-Range/Accept-Ranges,
-   * and auto-refreshes signed CDN URL once on upstream 403.
+   * Forwards browser Range requests, normalizes Content-Type (never application/octet-stream),
+   * falls back across http/https if CDN edge refuses TLS, and refreshes signed URL once on 403.
    */
   const handleNeteaseStream = async (
     request: FastifyRequest<{ Params: { id: string } }>,
@@ -136,22 +145,30 @@ export function registerNeteaseRoutes(
     reply.header('Access-Control-Allow-Origin', '*');
     reply.header('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length');
 
-    const fetchUpstream = async (forceRefresh: boolean) => {
-      const resolved = await netease.resolveStreamUrl(id, { forceRefresh });
+    const fetchCdnUrl = async (targetUrl: string, sendRange: boolean) => {
       const headers: Record<string, string> = {
-        Referer: 'https://music.163.com/',
+        Accept: '*/*',
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36',
       };
-      if (rangeHeader) {
+      if (sendRange && rangeHeader) {
         headers.Range = rangeHeader;
       }
 
-      const upstream = await fetch(resolved.url, {
-        method: request.method === 'HEAD' ? 'HEAD' : 'GET',
-        headers,
-      });
+      const method = request.method === 'HEAD' ? 'HEAD' : 'GET';
+      try {
+        return await fetch(targetUrl, { method, headers });
+      } catch (firstErr) {
+        const altUrl = swapProtocol(targetUrl);
+        if (!altUrl) throw firstErr;
+        return await fetch(altUrl, { method, headers });
+      }
+    };
 
-      return { resolved, upstream };
+    const fetchUpstream = async (forceRefresh: boolean) => {
+      const resolved = await netease.resolveStreamUrl(id, { forceRefresh });
+      const needsAacTranscode = resolved.format === 'AAC' && detectFfmpeg().available;
+      const upstream = await fetchCdnUrl(resolved.url, !needsAacTranscode);
+      return { resolved, upstream, needsAacTranscode };
     };
 
     try {
@@ -162,16 +179,44 @@ export function registerNeteaseRoutes(
         attempt = await fetchUpstream(true);
       }
 
-      const { resolved, upstream } = attempt;
+      const { resolved, upstream, needsAacTranscode } = attempt;
       if (!upstream.ok && upstream.status !== 206) {
+        app.log.warn(`[netease-stream] CDN HTTP ${upstream.status} for ${id}`);
         return reply.code(upstream.status).send({
           error: `NetEase CDN returned HTTP ${upstream.status}`,
         });
       }
 
-      const contentType =
-        upstream.headers.get('content-type') ||
-        (resolved.format === 'FLAC' ? 'audio/flac' : 'audio/mpeg');
+      // Stock Electron cannot decode proprietary AAC/M4A natively -> transcode to lossless FLAC on the fly
+      if (needsAacTranscode && upstream.body && request.method !== 'HEAD') {
+        const ffmpeg = detectFfmpeg();
+        const proc = spawn(
+          ffmpeg.binaryPath,
+          ['-v', 'error', '-i', 'pipe:0', '-vn', '-c:a', 'flac', '-f', 'flac', 'pipe:1'],
+          { stdio: ['pipe', 'pipe', 'pipe'] },
+        );
+
+        const upstreamReadable = Readable.fromWeb(upstream.body as unknown as NodeReadableStream);
+        upstreamReadable.pipe(proc.stdin);
+
+        reply.raw.on('close', () => {
+          if (!reply.raw.writableEnded) {
+            if (!upstreamReadable.destroyed) upstreamReadable.destroy();
+            if (!proc.killed) proc.kill('SIGTERM');
+          }
+        });
+
+        reply.code(200);
+        reply.header('Content-Type', 'audio/flac');
+        reply.header('Cache-Control', 'no-store');
+        return reply.send(proc.stdout);
+      }
+
+      const contentType = resolveAudioMimeType(
+        resolved.format,
+        resolved.url,
+        upstream.headers.get('content-type'),
+      );
       const contentRange = upstream.headers.get('content-range');
       const contentLength = upstream.headers.get('content-length');
       const acceptRanges = upstream.headers.get('accept-ranges') || 'bytes';
@@ -188,14 +233,15 @@ export function registerNeteaseRoutes(
       }
 
       const nodeStream = Readable.fromWeb(upstream.body as unknown as NodeReadableStream);
-      request.raw.on('close', () => {
-        if (!nodeStream.destroyed) {
+      reply.raw.on('close', () => {
+        if (!reply.raw.writableEnded && !nodeStream.destroyed) {
           nodeStream.destroy();
         }
       });
 
       return reply.send(nodeStream);
     } catch (err) {
+      app.log.warn(`[netease-stream] Failed for ${id}: ${err instanceof Error ? err.message : String(err)}`);
       return reply
         .code(502)
         .send({ error: err instanceof Error ? err.message : '网易云音频代理流请求失败' });

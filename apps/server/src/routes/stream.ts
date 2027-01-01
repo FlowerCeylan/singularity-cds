@@ -42,9 +42,14 @@ export function registerStreamRoutes(
     reply.header('Access-Control-Allow-Origin', '*');
     reply.header('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length');
 
-    // On-demand lossless ALAC/AIFF -> FLAC transcode for Chromium/Electron compatibility
-    if (row.needs_transcode === 1) {
-      const ffmpeg = detectFfmpeg();
+    const ext = path.extname(absFilePath).toLowerCase();
+    const ffmpeg = detectFfmpeg();
+    const isStockElectronIncompatible =
+      row.needs_transcode === 1 ||
+      ((row.format === 'AAC' || ext === '.m4a' || ext === '.aac') && ffmpeg.available);
+
+    // On-demand lossless ALAC/AIFF (and AAC/M4A in stock Electron) -> FLAC transcode
+    if (isStockElectronIncompatible) {
       if (!ffmpeg.available) {
         return reply.code(503).send({
           error:
@@ -64,8 +69,8 @@ export function registerStreamRoutes(
         { stdio: ['ignore', 'pipe', 'pipe'] },
       );
 
-      request.raw.on('close', () => {
-        if (!proc.killed) {
+      reply.raw.on('close', () => {
+        if (!reply.raw.writableEnded && !proc.killed) {
           proc.kill('SIGTERM');
         }
       });
@@ -84,7 +89,6 @@ export function registerStreamRoutes(
 
     const stat = fs.statSync(absFilePath);
     const fileSize = stat.size;
-    const ext = path.extname(absFilePath).toLowerCase();
     const contentType = AUDIO_MIME_BY_EXT[ext] || 'application/octet-stream';
     const rangeHeader = request.headers.range;
 
