@@ -7,3 +7,4 @@ dist/
 .vinyl-data/
 coverage/
 *.tsbuildinfo
+.last-build-rev

@@ -219,6 +219,13 @@ function createWindow(url) {
     return { action: 'deny' };
   });
 
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+    dialog.showErrorBox(
+      'Singularity Turntable 页面加载失败',
+      `无法加载本地唱机界面 (${errorCode}: ${errorDescription})`,
+    );
+  });
+
   win.on('closed', () => {
     if (mainWindow === win) {
       mainWindow = null;
@@ -230,10 +237,13 @@ function createWindow(url) {
 }
 
 ipcMain.handle('vinyl:pick-folder', async () => {
-  const res = await dialog.showOpenDialog(mainWindow ?? undefined, {
+  const options = {
     title: '选择本地无损音乐文件夹',
     properties: ['openDirectory'],
-  });
+  };
+  const res = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
   if (res.canceled || res.filePaths.length === 0) {
     return null;
   }

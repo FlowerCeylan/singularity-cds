@@ -122,6 +122,6 @@ export function registerStreamRoutes(
     return reply.send(fs.createReadStream(absFilePath));
   };
 
+  // Fastify 5 automatically exposes a matching HEAD route for app.get (exposeHeadRoutes: true)
   app.get('/api/stream/local/:id', handleLocalStream);
-  app.head('/api/stream/local/:id', handleLocalStream);
 }
