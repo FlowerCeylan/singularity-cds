@@ -31,11 +31,12 @@
 需要 **Node.js >= 22.13.0** 与 **pnpm**（如需播放本地 ALAC `.m4a` 文件，建议同时安装 `ffmpeg`）：
 
 ```bash
-# 使用 Homebrew 安装 Node 22 与可选的 ffmpeg
-brew install node@22 ffmpeg
+# 使用 Homebrew 安装 Node 22、pnpm 与可选的 ffmpeg
+brew install node@22 pnpm ffmpeg
 
-# 启用 pnpm
-corepack enable pnpm
+# 若 `node -v` 仍不是 22.x，将 Homebrew 的 node@22 加入 PATH（Apple Silicon）
+echo 'export PATH="/opt/homebrew/opt/node@22/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
 ```
 
 ### 2. 开发模式运行（前后端热更新）

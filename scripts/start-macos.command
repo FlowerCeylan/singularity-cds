@@ -6,8 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
-# Ensure Homebrew (Apple Silicon & Intel) and common Node managers are on PATH
-export PATH="/opt/homebrew/bin:/usr/local/bin:${HOME}/.volta/bin:${HOME}/.fnm/current/bin:${PATH}"
+# Ensure Homebrew (Apple Silicon & Intel, including keg-only node@22), pnpm, and Node managers are on PATH
+export PATH="/opt/homebrew/opt/node@22/bin:/usr/local/opt/node@22/bin:/opt/homebrew/bin:/usr/local/bin:${HOME}/Library/pnpm:${HOME}/.local/share/pnpm:${HOME}/.volta/bin:${HOME}/.fnm/current/bin:${PATH}"
 if [ -s "${HOME}/.nvm/nvm.sh" ]; then
   # shellcheck disable=SC1091
   source "${HOME}/.nvm/nvm.sh"
@@ -34,8 +34,14 @@ if [ "${NODE_MAJOR}" -lt 22 ] || { [ "${NODE_MAJOR}" -eq 22 ] && [ "${NODE_MINOR
 fi
 
 if ! command -v pnpm >/dev/null 2>&1; then
-  echo "[Info] Enabling pnpm via corepack..."
-  corepack enable pnpm || npm install -g pnpm
+  echo "[Info] pnpm not found — installing pnpm automatically..."
+  if command -v brew >/dev/null 2>&1; then
+    brew install pnpm
+  elif command -v corepack >/dev/null 2>&1; then
+    corepack enable pnpm && corepack prepare pnpm@latest --activate
+  else
+    npm install -g pnpm
+  fi
 fi
 
 if [ ! -d "node_modules" ]; then
