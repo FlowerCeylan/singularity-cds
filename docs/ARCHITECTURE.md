@@ -5,18 +5,18 @@ A decoupled local-first client-server architecture designed to run seamlessly on
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ apps/web (React 19 + Vite + TS + R3F/Drei + Framer Motion + Tailwind)   │
+│ apps/web (React 19 + Vite + TS + Three.js + R3F/Drei + Hand-crafted CSS)│
 │  ├── 3D Turntable Canvas (Plinth, Strobe Platter, Vinyl Shader, Arm)    │
-│  ├── Record Shelf & Gatefold Sleeve Inspector (@dnd-kit + Framer)       │
-│  ├── Tactile Console (react-knob-headless + Analog IEC VU Meters)       │
-│  └── AudioEngine Singleton (<audio> + Web Audio API + Howler Foley)     │
+│  ├── Record Shelf & Library / NetEase Modals (@dnd-kit/core)            │
+│  ├── Tactile Console (Custom Rotary Knobs + Analog IEC VU Meters)       │
+│  └── AudioEngine Singleton (<audio> + Web Audio API + Synthesized Foley)│
 └───────────────────────────────┬─────────────────────────────────────────┘
                                 │ HTTP / REST + 206 Audio Streams (CORS)
 ┌───────────────────────────────▼─────────────────────────────────────────┐
 │ apps/server (Node.js 22.13+ + Fastify)                                  │
-│  ├── LocalAdapter (music-metadata + chokidar + ffmpeg ALAC fallback)    │
+│  ├── LocalAdapter (music-metadata + chokidar + cached ffmpeg 206 FLAC)  │
 │  ├── NeteaseAdapter (@mf-creations/neteasecloudmusicapi + Range proxy)  │
-│  ├── MetadataEnricher (musicbrainz-api + fast-average-color-node)       │
+│  ├── Security Policy (Loopback Origin/Host Guard + Opt-In LAN Mode)     │
 │  └── Storage (node:sqlite WAL + SHA-1 Raw Cover Cache)                  │
 └─────────────────────────────────────────────────────────────────────────┘
 ```

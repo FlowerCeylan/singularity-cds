@@ -188,7 +188,16 @@ export function registerNeteaseRoutes(
       }
 
       // Stock Electron cannot decode proprietary AAC/M4A natively -> transcode to lossless FLAC on the fly
-      if (needsAacTranscode && upstream.body && request.method !== 'HEAD') {
+      if (needsAacTranscode) {
+        if (request.method === 'HEAD' || !upstream.body) {
+          await upstream.body?.cancel().catch(() => {});
+          reply.code(200);
+          reply.header('Content-Type', 'audio/flac');
+          reply.header('Accept-Ranges', 'none');
+          reply.header('Cache-Control', 'no-store');
+          return reply.send();
+        }
+
         const ffmpeg = detectFfmpeg();
         const proc = spawn(
           ffmpeg.binaryPath,
@@ -208,6 +217,7 @@ export function registerNeteaseRoutes(
 
         reply.code(200);
         reply.header('Content-Type', 'audio/flac');
+        reply.header('Accept-Ranges', 'none');
         reply.header('Cache-Control', 'no-store');
         return reply.send(proc.stdout);
       }

@@ -20,6 +20,7 @@ import { detectFfmpeg } from '../../utils/ffmpeg.js';
 import {
   extractNeteaseSongId,
   pressPlaylistIntoVinylDiscs,
+  resolveNeteaseSyncLimits,
   sanitizeNeteaseCookie,
   type RawNeteaseTrack,
 } from './discPressing.js';
@@ -407,24 +408,36 @@ export class NeteaseAdapter {
     const api = this.getApi();
     const cookie = this.session.cookie;
     const uid = this.session.profile.userId;
+    const limits = resolveNeteaseSyncLimits();
 
     const albumsToPersist: NeteaseAlbumUpsert[] = [];
     let playlistDiscsCount = 0;
+    let syncedPlaylistsCount = 0;
+    let totalPlaylistsAvailable = 0;
+    let truncatedPlaylistsCount = 0;
     let subscribedAlbumCount = 0;
+    let totalSubscribedAlbumsAvailable = 0;
 
     // 1. Fetch user's playlists (includes "我喜欢的音乐" as the first playlist)
     try {
-      const plRes = await api.user_playlist({ uid, limit: 20, offset: 0, cookie });
+      const plRes = await api.user_playlist({
+        uid,
+        limit: Math.max(20, limits.maxPlaylists + 8),
+        offset: 0,
+        cookie,
+      });
       const playlists = ((plRes.body ?? {}) as { playlist?: Array<Record<string, unknown>> }).playlist ?? [];
+      totalPlaylistsAvailable = playlists.length;
 
-      // Press top 12 playlists into vinyl records to keep sync snappy & rate-limit friendly
-      const selectedPlaylists = playlists.slice(0, 12);
+      // Press top N playlists sequentially into vinyl records to keep sync snappy & rate-limit friendly
+      const selectedPlaylists = playlists.slice(0, limits.maxPlaylists);
       for (const pl of selectedPlaylists) {
         const plId = String(pl.id ?? '');
         if (!plId) continue;
 
         const plName = String(pl.name ?? '网易云歌单');
         const plCover = toHttpsUrl(pl.coverImgUrl);
+        const reportedTrackCount = Number(pl.trackCount ?? 0);
         const creatorName =
           pl.creator && typeof pl.creator === 'object'
             ? String((pl.creator as { nickname?: string }).nickname || this.session.profile.nickname)
@@ -433,11 +446,14 @@ export class NeteaseAdapter {
         try {
           const trackRes = await api.playlist_track_all({
             id: plId,
-            limit: 48,
+            limit: limits.maxTracksPerPlaylist,
             offset: 0,
             cookie,
           });
           const songs = ((trackRes.body ?? {}) as { songs?: Array<Record<string, unknown>> }).songs ?? [];
+          if (reportedTrackCount > limits.maxTracksPerPlaylist) {
+            truncatedPlaylistsCount++;
+          }
           const rawTracks: RawNeteaseTrack[] = songs
             .map((s) => ({
               songId: String(s.id ?? ''),
@@ -483,6 +499,9 @@ export class NeteaseAdapter {
             });
             playlistDiscsCount++;
           }
+          if (discs.length > 0) {
+            syncedPlaylistsCount++;
+          }
         } catch (err) {
           console.warn(`[netease] Skip playlist ${plId}:`, err instanceof Error ? err.message : err);
         }
@@ -492,13 +511,23 @@ export class NeteaseAdapter {
     }
 
     // 2. Fetch user's subscribed studio albums
-    try {
-      const subRes = await api.album_sublist({ limit: 18, offset: 0, cookie });
-      const subAlbums = ((subRes.body ?? {}) as { data?: Array<Record<string, unknown>> }).data ?? [];
+    if (limits.maxSubscribedAlbums > 0) {
+      try {
+        const subRes = await api.album_sublist({
+          limit: Math.max(18, limits.maxSubscribedAlbums + 6),
+          offset: 0,
+          cookie,
+        });
+        const subBody = (subRes.body ?? {}) as {
+          data?: Array<Record<string, unknown>>;
+          count?: number;
+        };
+        const subAlbums = subBody.data ?? [];
+        totalSubscribedAlbumsAvailable = Math.max(subAlbums.length, Number(subBody.count ?? 0));
 
-      for (const item of subAlbums.slice(0, 12)) {
-        const albId = String(item.id ?? '');
-        if (!albId) continue;
+        for (const item of subAlbums.slice(0, limits.maxSubscribedAlbums)) {
+          const albId = String(item.id ?? '');
+          if (!albId) continue;
 
         try {
           const detailRes = await api.album({ id: albId, cookie });
@@ -563,8 +592,9 @@ export class NeteaseAdapter {
           console.warn(`[netease] Skip album ${albId}:`, err instanceof Error ? err.message : err);
         }
       }
-    } catch (err) {
-      console.warn('[netease] Failed to fetch subscribed albums:', err instanceof Error ? err.message : err);
+      } catch (err) {
+        console.warn('[netease] Failed to fetch subscribed albums:', err instanceof Error ? err.message : err);
+      }
     }
 
     const saved = this.repo.replaceNeteaseLibrary(albumsToPersist);
@@ -577,6 +607,11 @@ export class NeteaseAdapter {
       playlists: playlistDiscsCount,
       subscribedAlbums: subscribedAlbumCount,
       durationMs: Date.now() - startedAt,
+      totalPlaylistsAvailable,
+      syncedPlaylistsCount,
+      truncatedPlaylistsCount,
+      totalSubscribedAlbumsAvailable,
+      limits,
     };
   }
 

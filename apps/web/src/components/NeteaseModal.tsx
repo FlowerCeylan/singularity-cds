@@ -32,6 +32,32 @@ const QUALITY_OPTIONS: Array<{ value: NeteaseQualityLevel; label: string; desc: 
   { value: 'standard', label: '标准音质', desc: '128kbps 省流模式' },
 ];
 
+function formatSyncTruncationHint(res: NeteaseSyncResult): string {
+  const notes: string[] = [];
+  const maxPl = res.limits?.maxPlaylists ?? 12;
+  const maxTracks = res.limits?.maxTracksPerPlaylist ?? 48;
+  const maxAlbums = res.limits?.maxSubscribedAlbums ?? 12;
+
+  if (
+    typeof res.totalPlaylistsAvailable === 'number' &&
+    typeof res.syncedPlaylistsCount === 'number' &&
+    res.totalPlaylistsAvailable > res.syncedPlaylistsCount
+  ) {
+    notes.push(`歌单上限 ${maxPl} 个（仅同步前 ${res.syncedPlaylistsCount}/${res.totalPlaylistsAvailable} 个）`);
+  }
+  if (typeof res.truncatedPlaylistsCount === 'number' && res.truncatedPlaylistsCount > 0) {
+    notes.push(`${res.truncatedPlaylistsCount} 个歌单超过 ${maxTracks} 首已截断`);
+  }
+  if (
+    typeof res.totalSubscribedAlbumsAvailable === 'number' &&
+    res.totalSubscribedAlbumsAvailable > res.subscribedAlbums
+  ) {
+    notes.push(`收藏专辑上限 ${maxAlbums} 张（已同步 ${res.subscribedAlbums}/${res.totalSubscribedAlbumsAvailable} 张）`);
+  }
+
+  return notes.length > 0 ? `；为防风控已按默认上限截断：${notes.join('，')}` : '';
+}
+
 export function NeteaseModal({
   open,
   onClose,
@@ -131,7 +157,7 @@ export function NeteaseModal({
             const afterStatus = await api.getNeteaseStatus();
             onStatusChanged(afterStatus);
             setSuccessMsg(
-              `已同步 ${syncRes.albums} 张网易云黑胶唱片（共 ${syncRes.tracks} 首曲目，包含 ${syncRes.playlists} 张歌单压片与 ${syncRes.subscribedAlbums} 张收藏专辑）`,
+              `已同步 ${syncRes.albums} 张网易云黑胶唱片（共 ${syncRes.tracks} 首曲目，包含 ${syncRes.playlists} 张歌单压片与 ${syncRes.subscribedAlbums} 张收藏专辑）${formatSyncTruncationHint(syncRes)}`,
             );
           } finally {
             setSyncing(false);
@@ -179,7 +205,7 @@ export function NeteaseModal({
       const freshStatus = await api.getNeteaseStatus();
       onStatusChanged(freshStatus);
       setSuccessMsg(
-        `同步完成：${res.albums} 张网易云黑胶唱片（共 ${res.tracks} 首曲目，耗时 ${(res.durationMs / 1000).toFixed(1)}s）`,
+        `同步完成：${res.albums} 张网易云黑胶唱片（共 ${res.tracks} 首曲目，耗时 ${(res.durationMs / 1000).toFixed(1)}s）${formatSyncTruncationHint(res)}`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : '同步曲库失败');
@@ -239,7 +265,7 @@ export function NeteaseModal({
           <div>
             <h2 id="netease-dialog-title">网易云音乐 VIP 连接与曲库同步</h2>
             <p className="dialog-subtitle">
-              通过本地隔离的开放 API 适配器登录，登录凭证仅加密/限权保存于本机（chmod 600）
+              通过本地隔离的开放 API 适配器登录，凭证仅保存于本机数据目录（macOS/Linux 自动设置 chmod 600，Windows 依赖用户目录权限）
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭窗口">

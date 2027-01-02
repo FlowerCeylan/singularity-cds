@@ -136,12 +136,23 @@ export interface NeteaseQrStatusResponse {
   profile?: NeteaseProfile;
 }
 
+export interface NeteaseSyncLimits {
+  maxPlaylists: number;
+  maxTracksPerPlaylist: number;
+  maxSubscribedAlbums: number;
+}
+
 export interface NeteaseSyncResult {
   albums: number;
   tracks: number;
   playlists: number;
   subscribedAlbums: number;
   durationMs: number;
+  totalPlaylistsAvailable?: number;
+  syncedPlaylistsCount?: number;
+  truncatedPlaylistsCount?: number;
+  totalSubscribedAlbumsAvailable?: number;
+  limits?: NeteaseSyncLimits;
 }
 
 export interface NeteaseTrackStreamMeta {
@@ -149,4 +160,3 @@ export interface NeteaseTrackStreamMeta {
   isTrial: boolean;
   quality: AudioQuality;
 }
-
