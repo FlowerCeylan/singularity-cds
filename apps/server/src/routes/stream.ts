@@ -93,7 +93,6 @@ export function registerStreamRoutes(
     const rangeHeader = request.headers.range;
 
     reply.header('Accept-Ranges', 'bytes');
-    reply.header('Content-Type', contentType);
     reply.header('Cache-Control', 'no-cache');
 
     if (rangeHeader) {
@@ -108,6 +107,7 @@ export function registerStreamRoutes(
 
       reply
         .code(206)
+        .header('Content-Type', contentType)
         .header('Content-Range', `bytes ${start}-${end}/${fileSize}`)
         .header('Content-Length', String(chunkSize));
 
@@ -118,7 +118,10 @@ export function registerStreamRoutes(
       return reply.send(fs.createReadStream(absFilePath, { start, end }));
     }
 
-    reply.code(200).header('Content-Length', String(fileSize));
+    reply
+      .code(200)
+      .header('Content-Type', contentType)
+      .header('Content-Length', String(fileSize));
     if (request.method === 'HEAD') {
       return reply.send();
     }

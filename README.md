@@ -15,36 +15,41 @@
 
 ---
 
-## macOS 快速启动指南
+## Windows & macOS 快速启动与即时测试
 
-### 1. 环境准备
+### 1. 环境准备（Node.js >= 22.13.0）
 
-需要 **Node.js >= 22.13.0** 与 **pnpm**（如需播放本地 ALAC `.m4a` 文件，建议同时安装 `ffmpeg`）：
-
+**macOS**：
 ```bash
-# 使用 Homebrew 安装 Node 22、pnpm 与可选的 ffmpeg
 brew install node@22 pnpm ffmpeg
-
-# 若 `node -v` 仍不是 22.x，将 Homebrew 的 node@22 加入 PATH（Apple Silicon）
 echo 'export PATH="/opt/homebrew/opt/node@22/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
-### 2. 直接启动 macOS 桌面 App（独立窗口，无浏览器）
-
-```bash
-pnpm install
-pnpm app
+**Windows**（PowerShell）：
+```powershell
+winget install OpenJS.NodeJS.LTS Gyan.FFmpeg
+corepack enable pnpm
 ```
 
-或者直接运行 / 在 Finder 中双击一键启动脚本（会自动安装依赖、编译并直接弹出原生 macOS 桌面 App 窗口）：
+### 2. 双平台一键启动桌面 App（独立窗口，无浏览器）
 
-```bash
-./scripts/start-macos.command
-```
+- **macOS**：双击或运行 `./scripts/start-macos.command`
+- **Windows**：双击或运行 `scripts\start-windows.bat`
+- **跨平台命令行**：`pnpm install && pnpm app`
 
-> 首次在 Finder 中双击 `.command` 文件如遇权限提示，可先执行 `chmod +x scripts/start-macos.command`。
-> 如需前端热更新开发调试，仍可运行 `pnpm dev`。
+### 3. 即时热更新测试（改代码秒级刷新）
+
+- **桌面窗口热重载**（Windows / macOS 通用）：
+  ```bash
+  pnpm dev:app
+  ```
+  自动同时启动 Fastify + Vite HMR + Electron 原生桌面窗口，修改 UI 或 3D 场景秒级生效。
+- **局域网双机即时互测**（Mac 改代码，Windows / 手机实时看效果）：
+  ```bash
+  pnpm dev:lan
+  ```
+  另一台设备浏览器打开 `http://<主机局域网IP>:5173` 即可同步热更新。
 
 ---
 
@@ -52,32 +57,33 @@ pnpm app
 
 - `Space`：Start / Stop 转盘启停
 - `L`：抬起 / 放下唱臂液压杆（Cue Lever）
-- **按住唱头拖动**：手动落针定位任意曲目与时间点
+- **按住 3D 黑胶沟槽拖动**：手动落针定位任意曲目与时间点
 
 ---
 
 ## 目录结构
 
 ```text
+├── .github/workflows/ci.yml        # GitHub Actions Windows + macOS 双系统自动测试
 ├── AGENTS.md                       # Antigravity 全局规则与不变量
 ├── .agents/rules/                  # 3D/物理与后端/音频作用域规则
 ├── docs/                           # 架构、物理数学、插件清单与 5 阶段路线图
 ├── packages/shared/                # 共享 TypeScript 契约与 Zod Schema
 ├── apps/server/                    # Node.js 22 + Fastify + node:sqlite 后端
-├── apps/web/                       # React 19 + Vite + @dnd-kit + Web Audio 前端
-└── scripts/start-macos.command     # macOS 一键启动脚本
+├── apps/web/                       # React 19 + Three.js + R3F + Web Audio 前端
+├── apps/desktop/                   # Electron 原生桌面外壳（macOS / Windows）
+└── scripts/                        # start-macos.command / start-windows.bat / dev-app.mjs
 ```
 
-## 验证命令
+## 自动化测试与双平台 CI
+
+仓库已配置 [ci.yml](.github/workflows/ci.yml)，每次推送至 `main` 或发起 PR 时会自动在 **`macos-latest`** 与 **`windows-latest`** 并行运行全套验证：
 
 ```bash
-# 类型检查与代码规范
-pnpm typecheck
-pnpm lint
-
-# 后端与物理数学核心单测（Node 22 原生 node:test，无需外部依赖）
-node --test tests/core.test.ts
-
-# 验证 HTTP 206 Range 流式传输与 CORS
-curl -i -H "Range: bytes=0-1023" http://127.0.0.1:3001/api/stream/local/<trackId>
+pnpm typecheck    # 全仓严格 TypeScript 类型检查
+pnpm lint         # ESLint 规范检查
+pnpm test         # 核心单测（Range 206、A/B 面、node:sqlite、VU 物理、网易云解析）
+pnpm build        # 全量构建 shared / server / web
+pnpm test:e2e     # 真实 Fastify 服务 E2E（WAV 扫描、封面缓存、HTTP 206/416/CORS）
+pnpm test:smoke   # 真实 Electron 桌面窗口冒烟测试
 ```

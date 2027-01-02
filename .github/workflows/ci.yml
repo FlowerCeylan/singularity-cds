@@ -1,0 +1,61 @@
+name: Cross-Platform CI (macOS & Windows)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} (Node 22)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Verify Node 22.13+ & built-in node:sqlite
+        run: node -e "const [a,b]=process.versions.node.split('.').map(Number); if(a<22||(a===22&&b<13)) process.exit(1); console.log('Node OK:', process.version)"
+
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: ESLint check
+        run: pnpm lint
+
+      - name: Core unit tests (Range 206, Side A/B, node:sqlite, VU & NetEase)
+        run: pnpm test
+
+      - name: Build shared, server, and web bundles
+        run: pnpm build
+
+      - name: Live Fastify server E2E test (WAV scan + HTTP 206 + CORS)
+        run: pnpm test:e2e
+
+      - name: Electron Desktop App smoke test
+        run: pnpm test:smoke

@@ -10,6 +10,9 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SERVER_ENTRY = path.join(REPO_ROOT, 'apps', 'server', 'dist', 'index.js');
 const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
 
+const DEV_URL = process.env.VINYL_DEV_URL?.trim() || '';
+const IS_SMOKE_TEST = process.env.VINYL_SMOKE_TEST === '1';
+
 let mainWindow = null;
 let serverProcess = null;
 let serverUrl = null;
@@ -19,6 +22,7 @@ function isNode22Plus(binary) {
   const res = spawnSync(binary, ['-p', 'process.versions.node'], {
     encoding: 'utf8',
     timeout: 3000,
+    windowsHide: true,
   });
   if (res.status !== 0 || !res.stdout) return false;
   const parts = res.stdout.trim().split('.').map(Number);
@@ -28,14 +32,22 @@ function isNode22Plus(binary) {
 }
 
 function resolveNode22Binary() {
-  const candidates = [
-    process.env.VINYL_NODE_BIN,
-    '/opt/homebrew/opt/node@22/bin/node',
-    '/usr/local/opt/node@22/bin/node',
-    '/opt/homebrew/bin/node',
-    '/usr/local/bin/node',
-    'node',
-  ].filter(Boolean);
+  const platformCandidates =
+    process.platform === 'darwin'
+      ? [
+          '/opt/homebrew/opt/node@22/bin/node',
+          '/usr/local/opt/node@22/bin/node',
+          '/opt/homebrew/bin/node',
+          '/usr/local/bin/node',
+        ]
+      : process.platform === 'win32'
+        ? [
+            path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe'),
+            'node.exe',
+          ]
+        : [];
+
+  const candidates = [process.env.VINYL_NODE_BIN, ...platformCandidates, 'node'].filter(Boolean);
 
   for (const candidate of candidates) {
     if (isNode22Plus(candidate)) {
@@ -44,8 +56,30 @@ function resolveNode22Binary() {
   }
 
   throw new Error(
-    'Node.js 22.13+ is required for the local lossless engine (built-in node:sqlite). Install via: brew install node@22',
+    process.platform === 'win32'
+      ? 'Node.js 22.13+ is required (built-in node:sqlite). Install via: winget install OpenJS.NodeJS.LTS'
+      : 'Node.js 22.13+ is required for the local lossless engine (built-in node:sqlite). Install via: brew install node@22',
   );
+}
+
+function buildChildEnv() {
+  const env = {
+    ...process.env,
+    PORT: '0',
+    HOST: '127.0.0.1',
+  };
+
+  if (process.platform === 'darwin') {
+    const macPrefix = [
+      '/opt/homebrew/opt/node@22/bin',
+      '/usr/local/opt/node@22/bin',
+      '/opt/homebrew/bin',
+      '/usr/local/bin',
+    ].join(path.delimiter);
+    env.PATH = `${macPrefix}${path.delimiter}${process.env.PATH || ''}`;
+  }
+
+  return env;
 }
 
 function startLocalServer() {
@@ -58,13 +92,9 @@ function startLocalServer() {
   return new Promise((resolve, reject) => {
     const child = spawn(nodeBin, [SERVER_ENTRY], {
       cwd: REPO_ROOT,
-      env: {
-        ...process.env,
-        PORT: '0',
-        HOST: '127.0.0.1',
-        PATH: `/opt/homebrew/opt/node@22/bin:/usr/local/opt/node@22/bin:/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || ''}`,
-      },
+      env: buildChildEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     });
 
     serverProcess = child;
@@ -82,7 +112,7 @@ function startLocalServer() {
     child.stdout.on('data', (chunk) => {
       const text = chunk.toString('utf8');
       stdoutBuffer += text;
-      const lines = stdoutBuffer.split('\n');
+      const lines = stdoutBuffer.split(/\r?\n/);
       stdoutBuffer = lines.pop() || '';
 
       for (const line of lines) {
@@ -185,6 +215,14 @@ function buildAppMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function failSmoke(reason) {
+  console.error(`::error title=Electron Smoke Test Failed::${reason}`);
+  console.error(`[smoke] FAILED: ${reason}`);
+  quitting = true;
+  stopLocalServer();
+  app.exit(1);
+}
+
 function createWindow(url) {
   const isMac = process.platform === 'darwin';
 
@@ -210,9 +248,11 @@ function createWindow(url) {
     },
   });
 
-  win.once('ready-to-show', () => {
-    win.show();
-  });
+  if (!IS_SMOKE_TEST) {
+    win.once('ready-to-show', () => {
+      win.show();
+    });
+  }
 
   win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
     void shell.openExternal(targetUrl);
@@ -220,11 +260,77 @@ function createWindow(url) {
   });
 
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+    if (IS_SMOKE_TEST) {
+      failSmoke(`did-fail-load (${errorCode}: ${errorDescription})`);
+      return;
+    }
     dialog.showErrorBox(
       'Singularity Turntable 页面加载失败',
       `无法加载本地唱机界面 (${errorCode}: ${errorDescription})`,
     );
   });
+
+  if (IS_SMOKE_TEST) {
+    const rendererErrors = [];
+    win.webContents.on('console-message', (_event, level, message) => {
+      // level 3 = console.error; ignore expected headless-CI WebGL software context notices
+      if (level >= 3 && !/WebGL|THREE\.WebGLRenderer/i.test(message)) {
+        rendererErrors.push(message);
+      }
+    });
+
+    win.webContents.on('render-process-gone', (_event, details) => {
+      failSmoke(`render-process-gone: ${details.reason}`);
+    });
+
+    const smokeTimeout = setTimeout(() => {
+      failSmoke('Timed out after 25s waiting for Electron smoke verification');
+    }, 25000);
+
+    win.webContents.once('did-finish-load', async () => {
+      try {
+        // Give React a moment to mount and hydrate /api/health
+        await new Promise((r) => setTimeout(r, 900));
+        const report = await win.webContents.executeJavaScript(`
+          (async () => {
+            const title = document.querySelector('h1')?.textContent?.trim() || '';
+            const hasDesktopBridge = Boolean(window.vinylDesktop && window.vinylDesktop.isDesktop);
+            const res = await fetch('/api/health');
+            const health = await res.json();
+            return { title, hasDesktopBridge, health };
+          })()
+        `);
+
+        clearTimeout(smokeTimeout);
+        if (!report.title.includes('Singularity Turntable')) {
+          failSmoke(`Unexpected h1 title: "${report.title}"`);
+          return;
+        }
+        if (!report.hasDesktopBridge) {
+          failSmoke('window.vinylDesktop preload bridge missing');
+          return;
+        }
+        if (!report.health?.ok) {
+          failSmoke(`Backend /api/health not ok: ${JSON.stringify(report.health)}`);
+          return;
+        }
+        if (rendererErrors.length > 0) {
+          failSmoke(`Renderer console errors: ${rendererErrors.join(' | ')}`);
+          return;
+        }
+
+        console.log(
+          `[smoke] SMOKE_TEST_PASS platform=${process.platform} node=${report.health.nodeVersion} title="${report.title}"`,
+        );
+        quitting = true;
+        stopLocalServer();
+        app.exit(0);
+      } catch (err) {
+        clearTimeout(smokeTimeout);
+        failSmoke(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
 
   win.on('closed', () => {
     if (mainWindow === win) {
@@ -257,16 +363,20 @@ app.whenReady().then(async () => {
   buildAppMenu();
 
   try {
-    serverUrl = await startLocalServer();
+    serverUrl = DEV_URL || (await startLocalServer());
     createWindow(serverUrl);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (IS_SMOKE_TEST) {
+      failSmoke(message);
+      return;
+    }
     dialog.showErrorBox('Singularity Turntable 启动失败', message);
     app.quit();
   }
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0 && serverUrl) {
+    if (BrowserWindow.getAllWindows().length === 0 && serverUrl && !IS_SMOKE_TEST) {
       createWindow(serverUrl);
     }
   });
