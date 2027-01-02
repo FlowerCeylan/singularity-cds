@@ -124,11 +124,11 @@ function detectFormat(
   if (normalizedExt === '.flac' || normalizedCodec.includes('flac')) {
     return { format: 'FLAC', lossless: true, needsTranscode: false };
   }
-  if (normalizedExt === '.wav' || normalizedCodec.includes('pcm')) {
-    return { format: 'WAV', lossless: true, needsTranscode: false };
-  }
   if (normalizedExt === '.aiff' || normalizedExt === '.aif') {
     return { format: 'AIFF', lossless: true, needsTranscode: true };
+  }
+  if (normalizedExt === '.wav' || normalizedCodec.includes('pcm')) {
+    return { format: 'WAV', lossless: true, needsTranscode: false };
   }
   if (normalizedExt === '.m4a') {
     if (losslessFlag) {

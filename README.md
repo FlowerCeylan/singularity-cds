@@ -1,17 +1,17 @@
-# Singularity Turntable (`vinyl-player`) — macOS Desktop App
+# Singularity Turntable (`vinyl-player`) — macOS & Windows Desktop App
 
-一款面向个人发烧友的**超写实 3D 拟物高保真黑胶唱片机**桌面应用（原生独立 macOS Electron 窗口，无浏览器地址栏）。
+一款面向个人发烧友的**程序化 3D 拟物高保真黑胶唱片机**桌面应用（原生独立 macOS / Windows Electron 窗口，无浏览器地址栏）。
 
 ## 核心能力
 
-- **超写实 3D 拟物实机（Three.js + R3F + Drei）**：
+- **程序化 3D 拟物实机（Three.js + R3F + Drei）**：
   - 按 **Technics SL-1200G / Thorens** 真实比例建模：可切换**拉丝银铝 / 缎面胡桃木**底座、4 排频闪测速点铝转盘、红橙色频闪灯、各向异性 GGX“蝴蝶结”反光 180g 唱片沟槽、纸质中心标（支持 3D A/B 面翻转）、S 型镀铬唱臂与移动磁铁唱头、可开合透明亚克力防尘盖，以及 3 组摄影机机位（3/4 实机视角 / 俯视落针 / 唱针微距）。
   - **McIntosh / Luxman 风格拟物前级面板**：金属推键、滚花铝制旋转电位器（Output / Warmth / Crackle）、双声道暖色背光 IEC 60268-17 模拟 VU 表、机械开关与落针 Foley 拟音、可选模拟暖声/黑胶底噪与尾槽循环（默认保持 Pure Direct 纯直通无染色）。
 - **网易云音乐 VIP 登录与云端压片同步**：
-  - 基于严格隔离在后端 `apps/server/src/adapters/netease/` 的 `@mf-creations/neteasecloudmusicapi`，支持 **App 扫码登录**与 **MUSIC_U Cookie 导入兜底**（本机 `chmod 600` 安全保存）。
-  - 一键同步「我喜欢的音乐」、歌单（超 12 首自动压制为 Disc 1/2 并分 A/B 面）与收藏专辑，支持 Hi-Res / SQ 无损 FLAC 音质偏好、30s 试听标记提示以及带 HTTP `206 Partial Content` + 403 自动刷新的 CORS 音频代理。
+  - 基于严格隔离在后端 `apps/server/src/adapters/netease/` 的 `@mf-creations/neteasecloudmusicapi`，支持 **App 扫码登录**与 **MUSIC_U Cookie 导入兜底**（凭证仅存本机数据目录；macOS/Linux 自动设置 `chmod 600`，Windows 依赖系统用户目录权限）。
+  - 串行低频同步「我喜欢的音乐」、歌单（超 12 首或 44 分钟自动压制为多张黑胶碟并分 A/B 面）与收藏专辑；为避免触发上游风控，默认同步上限为前 12 个歌单、每单 48 首、前 12 张收藏专辑（同步结果会提示截断情况，亦可通过环境变量 `VINYL_NETEASE_MAX_PLAYLISTS` / `VINYL_NETEASE_MAX_TRACKS_PER_PLAYLIST` / `VINYL_NETEASE_MAX_ALBUMS` 适度调整）。支持 Hi-Res / SQ 无损 FLAC 音质偏好、30s 试听标记提示以及带 HTTP `206 Partial Content` + 403 自动刷新的音频代理。
 - **本地无损曲库（零原生 C++ 依赖）**：
-  - 基于 Node.js 22.13+ 内置 `node:sqlite`（WAL 模式），支持 FLAC / WAV（含无标签 DAW 导出目录）/ ALAC (.m4a, `ffmpeg` 实时无损转码) / AIFF / MP3 / AAC，支持 macOS 原生 Finder 选目录与 `chokidar` 实时增量监听。
+  - 基于 Node.js 22.13+ 内置 `node:sqlite`（WAL 模式），支持 FLAC / WAV（含无标签 DAW 导出目录）/ ALAC (.m4a) / AIFF / MP3 / AAC；Electron 不原生支持的格式通过 `ffmpeg` 按需无损转码为本地磁盘缓存 FLAC（默认上限 512MB，LRU 自动清理），完整支持 HTTP `206 Partial Content` 与黑胶沟槽落针定位。支持 macOS 原生 Finder 选目录与 `chokidar` 实时增量监听。
 
 ---
 
@@ -49,7 +49,7 @@ corepack enable pnpm
   ```bash
   pnpm dev:lan
   ```
-  另一台设备浏览器打开 `http://<主机局域网IP>:5173` 即可同步热更新。
+  另一台设备浏览器打开 `http://<主机局域网IP>:5173` 即可同步热更新。（注意：默认模式仅允许本机 `127.0.0.1` / `localhost` 访问 API；`dev:lan` 会放宽至私有局域网来源，请勿在公共 Wi-Fi 等不可信网络中开启。）
 
 ---
 

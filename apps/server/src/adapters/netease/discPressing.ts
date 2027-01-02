@@ -1,4 +1,52 @@
 import { assignVinylSides } from '../../scanner/sideSplitter.ts';
+import type { NeteaseSyncLimits } from '@vinyl/shared';
+
+export const DEFAULT_NETEASE_SYNC_LIMITS: NeteaseSyncLimits = {
+  maxPlaylists: 12,
+  maxTracksPerPlaylist: 48,
+  maxSubscribedAlbums: 12,
+};
+
+function parseClampedEnvInt(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, parsed));
+}
+
+/**
+ * Resolves rate-limit-friendly NetEase sync caps from environment variables.
+ * Keeps conservative upper bounds to avoid triggering upstream risk control.
+ */
+export function resolveNeteaseSyncLimits(
+  env: Record<string, string | undefined> = process.env,
+): NeteaseSyncLimits {
+  return {
+    maxPlaylists: parseClampedEnvInt(
+      env.VINYL_NETEASE_MAX_PLAYLISTS,
+      DEFAULT_NETEASE_SYNC_LIMITS.maxPlaylists,
+      1,
+      30,
+    ),
+    maxTracksPerPlaylist: parseClampedEnvInt(
+      env.VINYL_NETEASE_MAX_TRACKS_PER_PLAYLIST,
+      DEFAULT_NETEASE_SYNC_LIMITS.maxTracksPerPlaylist,
+      1,
+      200,
+    ),
+    maxSubscribedAlbums: parseClampedEnvInt(
+      env.VINYL_NETEASE_MAX_ALBUMS,
+      DEFAULT_NETEASE_SYNC_LIMITS.maxSubscribedAlbums,
+      0,
+      30,
+    ),
+  };
+}
 
 export interface RawNeteaseTrack {
   songId: string;
@@ -163,5 +211,4 @@ export function resolveAudioMimeType(
   if (format === 'AAC' || lowerUrl.endsWith('.m4a') || lowerUrl.endsWith('.aac')) return 'audio/mp4';
   return 'audio/mpeg';
 }
-
 

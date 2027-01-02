@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { detectFfmpeg } from '../apps/server/src/utils/ffmpeg.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SERVER_ENTRY = path.join(REPO_ROOT, 'apps', 'server', 'dist', 'index.js');
@@ -155,9 +156,35 @@ describe('Live Fastify server E2E (cross-platform WAV scan + HTTP 206 Range + CO
       // 1. Health check
       const healthRes = await fetch(`${server.baseUrl}/api/health`);
       assert.equal(healthRes.status, 200);
-      const health = (await healthRes.json()) as { ok: boolean; platform: string };
+      const health = (await healthRes.json()) as {
+        ok: boolean;
+        platform: string;
+        ffmpegAvailable: boolean;
+      };
       assert.equal(health.ok, true);
       assert.equal(health.platform, process.platform);
+
+      // 1b. Security: block cross-origin browser requests to API routes while allowing localhost
+      const evilOriginRes = await fetch(`${server.baseUrl}/api/roots`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://evil.example',
+        },
+        body: JSON.stringify({ absPath: musicRoot, label: 'Blocked' }),
+      });
+      assert.equal(evilOriginRes.status, 403);
+
+      const evilNeteaseRes = await fetch(`${server.baseUrl}/api/netease/status`, {
+        headers: { Origin: 'https://evil.example' },
+      });
+      assert.equal(evilNeteaseRes.status, 403);
+
+      const localOriginRes = await fetch(`${server.baseUrl}/api/health`, {
+        headers: { Origin: 'http://127.0.0.1:5173' },
+      });
+      assert.equal(localOriginRes.status, 200);
+      assert.equal(localOriginRes.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
 
       // 2. Register local root
       const addRootRes = await fetch(`${server.baseUrl}/api/roots`, {
@@ -230,6 +257,56 @@ describe('Live Fastify server E2E (cross-platform WAV scan + HTTP 206 Range + CO
       const headRes = await fetch(streamUrl, { method: 'HEAD' });
       assert.equal(headRes.status, 200);
       assert.equal(headRes.headers.get('accept-ranges'), 'bytes');
+
+      // 9. When ffmpeg is available, verify ALAC (.m4a) cached lossless FLAC transcode honors HTTP 206 Range
+      const ffmpeg = detectFfmpeg();
+      if (health.ffmpegAvailable && ffmpeg.available) {
+        const wavPath = path.join(albumDir, '01 - Midnight Tape.wav');
+        const alacPath = path.join(albumDir, '02 - Lossless ALAC.m4a');
+        const encode = spawnSync(
+          ffmpeg.binaryPath,
+          ['-v', 'error', '-y', '-i', wavPath, '-c:a', 'alac', alacPath],
+          { stdio: 'pipe', windowsHide: true },
+        );
+        assert.equal(encode.status, 0, `ffmpeg ALAC fixture generation failed: ${encode.stderr?.toString()}`);
+
+        const rescanRes = await fetch(`${server.baseUrl}/api/library/scan`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force: false }),
+        });
+        assert.equal(rescanRes.status, 200);
+        const rescan = (await rescanRes.json()) as { added: number };
+        assert.equal(rescan.added, 1);
+
+        const albumsAfterRes = await fetch(`${server.baseUrl}/api/library/albums`);
+        const albumsAfter = (await albumsAfterRes.json()) as Array<{
+          tracks: Array<{
+            id: string;
+            title: string;
+            needsTranscode?: boolean;
+            quality: { format: string; lossless: boolean };
+          }>;
+        }>;
+        const alacTrack = albumsAfter[0]?.tracks.find((t) => t.title.includes('Lossless ALAC'));
+        assert.ok(alacTrack, 'Expected scanned ALAC track');
+        assert.equal(alacTrack.quality.format, 'ALAC');
+        assert.equal(alacTrack.quality.lossless, true);
+        assert.equal(alacTrack.needsTranscode, true);
+
+        const alacStreamUrl = `${server.baseUrl}/api/stream/local/${encodeURIComponent(alacTrack.id)}`;
+        const alacRangeRes = await fetch(alacStreamUrl, {
+          headers: { Range: 'bytes=0-1023' },
+        });
+        assert.equal(alacRangeRes.status, 206);
+        assert.equal(alacRangeRes.headers.get('content-type'), 'audio/flac');
+        assert.equal(alacRangeRes.headers.get('accept-ranges'), 'bytes');
+        assert.match(alacRangeRes.headers.get('content-range') || '', /^bytes 0-1023\/\d+$/);
+        assert.equal(alacRangeRes.headers.get('access-control-allow-origin'), '*');
+        const alacChunk = Buffer.from(await alacRangeRes.arrayBuffer());
+        assert.equal(alacChunk.length, 1024);
+        assert.equal(alacChunk.subarray(0, 4).toString('ascii'), 'fLaC');
+      }
     } catch (err) {
       const raw = err instanceof Error ? `${err.message} | ${err.stack ?? ''}` : String(err);
       const singleLine = raw.replace(/\r?\n/g, ' \\n ').slice(0, 800);

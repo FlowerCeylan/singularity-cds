@@ -231,15 +231,26 @@ class AudioEngineSingleton {
     }
 
     await new Promise<void>((resolve) => {
-      const onMeta = () => {
+      const cleanup = () => {
         this.audio.removeEventListener('loadedmetadata', onMeta);
+        this.audio.removeEventListener('error', onAbortOrError);
+        this.audio.removeEventListener('abort', onAbortOrError);
+      };
+      const onMeta = () => {
+        cleanup();
         const clamped = Number.isFinite(this.audio.duration)
           ? Math.min(safeSec, Math.max(0, this.audio.duration - 0.05))
           : safeSec;
         this.audio.currentTime = clamped;
         resolve();
       };
+      const onAbortOrError = () => {
+        cleanup();
+        resolve();
+      };
       this.audio.addEventListener('loadedmetadata', onMeta, { once: true });
+      this.audio.addEventListener('error', onAbortOrError, { once: true });
+      this.audio.addEventListener('abort', onAbortOrError, { once: true });
     });
   }
 

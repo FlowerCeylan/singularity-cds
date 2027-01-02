@@ -18,7 +18,7 @@ Build a personal digital record player that feels indistinguishable from owning 
    - **Both** local streams (`/api/stream/local/:id`) and proxied NetEase streams (`/api/stream/netease/:id`) MUST honor `Range` headers, return `206 Partial Content`, `Accept-Ranges: bytes`, `Content-Range`, and `Access-Control-Allow-Origin: *`.
    - Frontend `<audio>` elements MUST set `crossOrigin="anonymous"` so Web Audio `AnalyserNode` never outputs silent zeros.
 4. **ALAC & Format Compatibility**:
-   - Chromium/Electron does NOT natively decode ALAC (`.m4a`). Detect ALAC during scanning (`needsTranscode = true`) and pipe through `ffmpeg` to a lossless FLAC/WAV HTTP stream on demand.
+   - Chromium/Electron does NOT natively decode ALAC (`.m4a`) or AIFF. Detect them during scanning (`needsTranscode = true`), transcode via `ffmpeg` into a disk-cached lossless FLAC (LRU-bounded), and serve via the standard HTTP `206 Partial Content` byte-range handler so needle-drop seeking always works.
    - Support tagless DAW-exported WAV files via folder-based album grouping and `cover.jpg` / `folder.png` fallback.
 5. **60/120fps Physics Without React Re-Render Jank**:
    - Never store high-frequency platter angle, tonearm angle, or VU needle deflection in React `useState`.
@@ -44,7 +44,8 @@ vinyl-player/
 ├── packages/shared/                  # Shared TypeScript contracts & Zod schemas
 └── apps/
     ├── server/                       # Node.js 22.13+ + Fastify + node:sqlite
-    └── web/                          # React + Vite + TS + R3F + Drei + Framer Motion + PWA
+    ├── web/                          # React 19 + Vite + TS + Three.js + R3F + Drei + Web Audio + CSS
+    └── desktop/                      # Electron native macOS / Windows desktop wrapper
 ```
 
 ## 4. Antigravity Execution Workflow

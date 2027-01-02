@@ -9,10 +9,17 @@ import {
   extractNeteaseSongId,
   pressPlaylistIntoVinylDiscs,
   resolveAudioMimeType,
+  resolveNeteaseSyncLimits,
   sanitizeNeteaseCookie,
 } from '../apps/server/src/adapters/netease/discPressing.ts';
 import { assignVinylSides } from '../apps/server/src/scanner/sideSplitter.ts';
 import { parseSingleRange } from '../apps/server/src/utils/range.ts';
+import {
+  isAllowedApiOrigin,
+  isAllowedHostHeader,
+  isPublicMediaRoute,
+} from '../apps/server/src/utils/security.ts';
+import { pruneTranscodeCache } from '../apps/server/src/utils/transcodeCache.ts';
 import {
   TONEARM_INNER_DEG,
   TONEARM_OUTER_DEG,
@@ -385,5 +392,79 @@ describe('NetEase cookie sanitization & audio MIME normalization', () => {
       resolveAudioMimeType('MP3', 'http://m8.music.126.net/abc.mp3', 'audio/mpeg; charset=utf-8'),
       'audio/mpeg',
     );
+  });
+});
+
+describe('Local API CORS, Origin & Host security policy', () => {
+  it('allows loopback origins and blocks arbitrary external origins by default', () => {
+    assert.equal(isAllowedApiOrigin(undefined, { allowLan: false }), true);
+    assert.equal(isAllowedApiOrigin('http://127.0.0.1:5173', { allowLan: false }), true);
+    assert.equal(isAllowedApiOrigin('http://localhost:3001', { allowLan: false }), true);
+    assert.equal(isAllowedApiOrigin('http://[::1]:5173', { allowLan: false }), true);
+    assert.equal(isAllowedApiOrigin('https://evil.example', { allowLan: false }), false);
+    assert.equal(isAllowedApiOrigin('null', { allowLan: false }), false);
+    assert.equal(isAllowedApiOrigin('http://192.168.1.25:5173', { allowLan: false }), false);
+  });
+
+  it('allows RFC1918 LAN origins only when allowLan is explicitly enabled', () => {
+    assert.equal(isAllowedApiOrigin('http://192.168.1.25:5173', { allowLan: true }), true);
+    assert.equal(isAllowedApiOrigin('http://10.0.0.12:5173', { allowLan: true }), true);
+    assert.equal(isAllowedApiOrigin('http://macbook.local:5173', { allowLan: true }), true);
+    assert.equal(isAllowedApiOrigin('https://evil.example', { allowLan: true }), false);
+  });
+
+  it('blocks DNS rebinding Host headers and distinguishes read-only media routes', () => {
+    assert.equal(isAllowedHostHeader('127.0.0.1:3001', { allowLan: false }), true);
+    assert.equal(isAllowedHostHeader('localhost:3001', { allowLan: false }), true);
+    assert.equal(isAllowedHostHeader('rebind.evil.example:3001', { allowLan: false }), false);
+    assert.equal(isPublicMediaRoute('/api/stream/local/abc', 'GET'), true);
+    assert.equal(isPublicMediaRoute('/api/covers/deadbeef', 'HEAD'), true);
+    assert.equal(isPublicMediaRoute('/api/roots', 'POST'), false);
+    assert.equal(isPublicMediaRoute('/api/stream/local/abc', 'POST'), false);
+  });
+});
+
+describe('NetEase sync limits & transcode cache eviction', () => {
+  it('resolves default and clamped env-configured sync limits safely', () => {
+    assert.deepEqual(resolveNeteaseSyncLimits({}), {
+      maxPlaylists: 12,
+      maxTracksPerPlaylist: 48,
+      maxSubscribedAlbums: 12,
+    });
+    assert.deepEqual(
+      resolveNeteaseSyncLimits({
+        VINYL_NETEASE_MAX_PLAYLISTS: '999',
+        VINYL_NETEASE_MAX_TRACKS_PER_PLAYLIST: '120',
+        VINYL_NETEASE_MAX_ALBUMS: '0',
+      }),
+      {
+        maxPlaylists: 30,
+        maxTracksPerPlaylist: 120,
+        maxSubscribedAlbums: 0,
+      },
+    );
+  });
+
+  it('evicts oldest cached FLAC files while preserving keepPath', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vinyl-cache-test-'));
+    try {
+      const oldest = path.join(tmpDir, 'oldest.flac');
+      const middle = path.join(tmpDir, 'middle.flac');
+      const newest = path.join(tmpDir, 'newest.flac');
+      fs.writeFileSync(oldest, Buffer.alloc(1024));
+      fs.writeFileSync(middle, Buffer.alloc(1024));
+      fs.writeFileSync(newest, Buffer.alloc(1024));
+      fs.utimesSync(oldest, new Date(1000), new Date(1000));
+      fs.utimesSync(middle, new Date(2000), new Date(2000));
+      fs.utimesSync(newest, new Date(3000), new Date(3000));
+
+      const removed = await pruneTranscodeCache(tmpDir, 2048, newest);
+      assert.equal(removed, 1);
+      assert.equal(fs.existsSync(oldest), false);
+      assert.equal(fs.existsSync(middle), true);
+      assert.equal(fs.existsSync(newest), true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

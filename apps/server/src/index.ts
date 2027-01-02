@@ -12,6 +12,11 @@ import { NeteaseAdapter } from './adapters/netease/NeteaseAdapter.js';
 import { registerNeteaseRoutes } from './adapters/netease/routes.js';
 import { LibraryWatcher } from './scanner/watcher.js';
 import { detectFfmpeg } from './utils/ffmpeg.js';
+import {
+  isAllowedApiOrigin,
+  isAllowedHostHeader,
+  isPublicMediaRoute,
+} from './utils/security.js';
 
 async function main() {
   const config = loadConfig();
@@ -26,14 +31,33 @@ async function main() {
     },
   });
 
+  const originPolicy = { allowLan: config.allowLan };
+
+  // Defend local API routes against cross-origin browser abuse & DNS rebinding
+  app.addHook('onRequest', async (request, reply) => {
+    if (!isAllowedHostHeader(request.headers.host, originPolicy)) {
+      return reply.code(403).send({ error: 'Forbidden host header' });
+    }
+
+    if (
+      request.url.startsWith('/api/') &&
+      !isPublicMediaRoute(request.url, request.method) &&
+      !isAllowedApiOrigin(request.headers.origin, originPolicy)
+    ) {
+      return reply.code(403).send({ error: 'Forbidden cross-origin API request' });
+    }
+  });
+
   await app.register(cors, {
-    origin: true,
+    origin: (origin, callback) => {
+      callback(null, isAllowedApiOrigin(origin, originPolicy));
+    },
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     exposedHeaders: ['Accept-Ranges', 'Content-Range', 'Content-Length'],
   });
 
   registerLibraryRoutes(app, { config, db, repo, watcher });
-  registerStreamRoutes(app, { repo });
+  registerStreamRoutes(app, { config, repo });
   registerNeteaseRoutes(app, { netease });
 
   // In production / standalone macOS mode, serve the built frontend directly from Fastify
