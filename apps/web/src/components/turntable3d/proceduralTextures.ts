@@ -318,6 +318,35 @@ export function createVinylGrooveTextures(
   }
   aCtx.stroke();
 
+  // Hand-etched deadwax matrix run-out stamp (subtly catches oblique studio light)
+  const matrixText = 'SGL-180G · STERLING · MASTERDISK';
+  const matrixRadius = (pxInnerGroove + pxLabelEdge) * 0.5;
+  aCtx.save();
+  bCtx.save();
+  aCtx.font = 'italic 600 11px "SF Mono", Menlo, monospace';
+  bCtx.font = 'italic 600 11px "SF Mono", Menlo, monospace';
+  aCtx.fillStyle = 'rgba(255, 252, 240, 0.14)';
+  bCtx.fillStyle = '#c8c8c8';
+  aCtx.textAlign = 'center';
+  bCtx.textAlign = 'center';
+  for (let i = 0; i < matrixText.length; i++) {
+    const ch = matrixText[i]!;
+    const angle = -0.75 + i * 0.048;
+    aCtx.save();
+    aCtx.translate(cx + Math.cos(angle) * matrixRadius, cy + Math.sin(angle) * matrixRadius);
+    aCtx.rotate(angle + Math.PI / 2);
+    aCtx.fillText(ch, 0, 0);
+    aCtx.restore();
+
+    bCtx.save();
+    bCtx.translate(cx + Math.cos(angle) * matrixRadius, cy + Math.sin(angle) * matrixRadius);
+    bCtx.rotate(angle + Math.PI / 2);
+    bCtx.fillText(ch, 0, 0);
+    bCtx.restore();
+  }
+  aCtx.restore();
+  bCtx.restore();
+
   // Outer beveled vinyl lip highlight
   aCtx.strokeStyle = 'rgba(255,255,255,0.16)';
   aCtx.lineWidth = 3;
@@ -455,6 +484,14 @@ export function createCenterLabelTexture(params: {
     ctx.fillRect(0, 0, size, size);
   }
 
+  // Subtle matte paper fiber grain speckles
+  for (let i = 0; i < 650; i++) {
+    const px = Math.random() * size;
+    const py = Math.random() * size;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,236,0.035)' : 'rgba(16,12,8,0.045)';
+    ctx.fillRect(px, py, 2, 1.5);
+  }
+
   // Outer gold/cream label border rings
   ctx.strokeStyle = 'rgba(248, 242, 228, 0.72)';
   ctx.lineWidth = 4;
@@ -468,11 +505,16 @@ export function createCenterLabelTexture(params: {
   ctx.arc(cx, cy, size * 0.43, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Embossed pressing ring around spindle (authentic vinyl stamper ring!)
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
+  // Embossed pressing ring around spindle (authentic vinyl stamper ring with highlight & shadow)
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.46)';
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.arc(cx, cy, size * 0.175, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 250, 238, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.184, 0, Math.PI * 2);
   ctx.stroke();
 
   // Typography bands
@@ -551,4 +593,171 @@ export function createPitchScaleTexture(): THREE.CanvasTexture {
   ctx.fillText('QUARTZ', w / 2, h - 14);
 
   return configureTexture(canvas, { srgb: true });
+}
+
+/**
+ * Generates deep oiled walnut listening-desk tabletop albedo + bump textures
+ * with long plank seams and fine wood pore texture.
+ */
+export function createListeningDeskWoodTextures(): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const w = 1024;
+  const h = 1024;
+
+  const albedo = document.createElement('canvas');
+  albedo.width = w;
+  albedo.height = h;
+  const aCtx = albedo.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = w;
+  bump.height = h;
+  const bCtx = bump.getContext('2d')!;
+
+  aCtx.fillStyle = '#231812';
+  aCtx.fillRect(0, 0, w, h);
+  bCtx.fillStyle = '#7e7e7e';
+  bCtx.fillRect(0, 0, w, h);
+
+  // Horizontal oiled walnut plank grain
+  for (let i = 0; i < 420; i++) {
+    const y = (i / 420) * h;
+    const wave = Math.sin(i * 0.09) * 14 + Math.cos(i * 0.03) * 18;
+    const tone = Math.sin(i * 0.28) * 0.5 + 0.5;
+    const r = Math.round(28 + tone * 28);
+    const g = Math.round(18 + tone * 17);
+    const b = Math.round(12 + tone * 10);
+
+    aCtx.strokeStyle = `rgba(${r},${g},${b},0.65)`;
+    aCtx.lineWidth = 1.6 + (i % 3) * 0.9;
+    aCtx.beginPath();
+    aCtx.moveTo(0, y);
+    aCtx.bezierCurveTo(w * 0.35, y + wave, w * 0.7, y - wave * 0.65, w, y);
+    aCtx.stroke();
+
+    const bv = Math.round(108 + tone * 34);
+    bCtx.strokeStyle = `rgba(${bv},${bv},${bv},0.4)`;
+    bCtx.lineWidth = 1.5;
+    bCtx.beginPath();
+    bCtx.moveTo(0, y);
+    bCtx.bezierCurveTo(w * 0.35, y + wave, w * 0.7, y - wave * 0.65, w, y);
+    bCtx.stroke();
+  }
+
+  // Subtle butcher-block / walnut plank join lines
+  for (const seamY of [256, 512, 768]) {
+    aCtx.fillStyle = 'rgba(8, 5, 3, 0.55)';
+    aCtx.fillRect(0, seamY, w, 2);
+    bCtx.fillStyle = '#383838';
+    bCtx.fillRect(0, seamY, w, 2);
+  }
+
+  return {
+    map: configureTexture(albedo, { srgb: true, wrap: true, repeatX: 2.5, repeatY: 2.5 }),
+    bumpMap: configureTexture(bump, { wrap: true, repeatX: 2.5, repeatY: 2.5 }),
+  };
+}
+
+/**
+ * Generates a realistic 12" cardboard record jacket front texture for the 3D "Now Spinning" stand.
+ */
+export function createAlbumJacketTexture(params: {
+  title: string;
+  artist: string;
+  coverImage?: HTMLImageElement | null;
+}): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  if (params.coverImage) {
+    ctx.drawImage(params.coverImage, 0, 0, size, size);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, size, size);
+    grad.addColorStop(0, '#30271e');
+    grad.addColorStop(0.6, '#1f1914');
+    grad.addColorStop(1, '#14110e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = 'rgba(226, 174, 96, 0.45)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(28, 28, size - 56, size - 56);
+
+    ctx.fillStyle = '#f2e8d5';
+    ctx.font = '700 32px Georgia, "Times New Roman", serif';
+    ctx.fillText(params.title.slice(0, 18), 48, 220);
+    ctx.fillStyle = '#bfa98a';
+    ctx.font = '500 20px "SF Mono", Menlo, monospace';
+    ctx.fillText(params.artist.slice(0, 24), 48, 265);
+  }
+
+  // Left cardboard spine crease + subtle ringwear vignette for authentic physical jacket feel
+  const spineGrad = ctx.createLinearGradient(0, 0, 30, 0);
+  spineGrad.addColorStop(0, 'rgba(0,0,0,0.42)');
+  spineGrad.addColorStop(0.35, 'rgba(255,255,255,0.12)');
+  spineGrad.addColorStop(0.55, 'rgba(0,0,0,0.22)');
+  spineGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = spineGrad;
+  ctx.fillRect(0, 0, 30, size);
+
+  // Subtle circular disc impression sheen (classic LP jacket ringwear)
+  ctx.strokeStyle = 'rgba(255, 250, 238, 0.065)';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(size * 0.5, size * 0.5, size * 0.44, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Edge cardboard trim
+  ctx.strokeStyle = 'rgba(255, 246, 230, 0.14)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, size - 4, size - 4);
+
+  return configureTexture(canvas, { srgb: true });
+}
+
+/**
+ * Extracts a warm, tastefully desaturated ambient tint hex from an album cover image
+ * for the listening-desk ambient light spill (zero external dependencies).
+ */
+export function extractDominantColorFromImage(img: HTMLImageElement | null): string {
+  if (!img) return '#d99643';
+  try {
+    const sample = document.createElement('canvas');
+    sample.width = 16;
+    sample.height = 16;
+    const ctx = sample.getContext('2d');
+    if (!ctx) return '#d99643';
+    ctx.drawImage(img, 0, 0, 16, 16);
+    const { data } = ctx.getImageData(0, 0, 16, 16);
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let weight = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const cr = data[i] ?? 0;
+      const cg = data[i + 1] ?? 0;
+      const cb = data[i + 2] ?? 0;
+      const max = Math.max(cr, cg, cb);
+      const min = Math.min(cr, cg, cb);
+      const sat = max > 0 ? (max - min) / max : 0;
+      const w = 0.25 + sat * 1.5;
+      r += cr * w;
+      g += cg * w;
+      b += cb * w;
+      weight += w;
+    }
+    if (weight <= 0) return '#d99643';
+    // Blend 35% toward warm tungsten so desk lighting always remains refined & hi-fi
+    const fr = Math.round((r / weight) * 0.65 + 225 * 0.35);
+    const fg = Math.round((g / weight) * 0.65 + 165 * 0.35);
+    const fb = Math.round((b / weight) * 0.65 + 95 * 0.35);
+    return `#${fr.toString(16).padStart(2, '0')}${fg.toString(16).padStart(2, '0')}${fb.toString(16).padStart(2, '0')}`;
+  } catch {
+    return '#d99643';
+  }
 }

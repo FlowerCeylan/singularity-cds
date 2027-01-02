@@ -1,6 +1,7 @@
 import { useDraggable } from '@dnd-kit/core';
 import type { RecordAlbum } from '@vinyl/shared';
 import { Cloud, Disc3, FolderPlus, Music, Search } from 'lucide-react';
+import { foleyEngine } from '../audio/FoleyEngine';
 import { formatDuration } from '../utils/turntableMath';
 
 export type ShelfSourceFilter = 'all' | 'local' | 'netease';
@@ -8,10 +9,10 @@ export type ShelfSourceFilter = 'all' | 'local' | 'netease';
 interface DraggableSleeveProps {
   album: RecordAlbum;
   isLoaded: boolean;
-  onMountAlbum: (album: RecordAlbum) => void;
+  onInspectAlbum: (album: RecordAlbum) => void;
 }
 
-function DraggableSleeve({ album, isLoaded, onMountAlbum }: DraggableSleeveProps) {
+function DraggableSleeve({ album, isLoaded, onInspectAlbum }: DraggableSleeveProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: album.id,
     data: { album },
@@ -19,7 +20,7 @@ function DraggableSleeve({ album, isLoaded, onMountAlbum }: DraggableSleeveProps
 
   const style: React.CSSProperties = {
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-    opacity: isDragging ? 0.4 : 1,
+    opacity: isDragging ? 0.35 : 1,
   };
 
   const primaryFormat = album.tracks[0]?.quality.format ?? 'AUDIO';
@@ -32,18 +33,28 @@ function DraggableSleeve({ album, isLoaded, onMountAlbum }: DraggableSleeveProps
       className={`record-sleeve ${isLoaded ? 'is-loaded' : ''}`}
       {...listeners}
       {...attributes}
-      onDoubleClick={() => onMountAlbum(album)}
+      onClick={() => {
+        foleyEngine.playCrateFlip();
+        onInspectAlbum(album);
+      }}
     >
       <div className="sleeve-artwork-stage">
-        {/* Vinyl disc peeking out from right edge of outer jacket */}
+        {/* Rice-paper inner sleeve & vinyl disc peeking from jacket opening */}
+        <div className="sleeve-inner-paper-peek" aria-hidden="true" />
         <div
           className="sleeve-vinyl-peek"
           style={{ '--wax-color': album.pressing?.vinylColor || '#111113' } as React.CSSProperties}
           aria-hidden="true"
         />
         <div className="sleeve-jacket">
+          <div className="sleeve-spine-edge" aria-hidden="true" />
           {album.coverUrl ? (
-            <img src={album.coverUrl} alt={`${album.title} album cover`} loading="lazy" draggable={false} />
+            <img
+              src={album.coverUrl}
+              alt={`${album.title} album cover`}
+              loading="lazy"
+              draggable={false}
+            />
           ) : (
             <div className="sleeve-fallback-art">
               <Disc3 size={28} />
@@ -59,6 +70,7 @@ function DraggableSleeve({ album, isLoaded, onMountAlbum }: DraggableSleeveProps
             {primaryFormat}
           </span>
           {album.hasSideB && <span className="sleeve-side-tag">A/B</span>}
+          {isLoaded && <span className="sleeve-spinning-stamp">ON PLATTER</span>}
         </div>
       </div>
 
@@ -79,10 +91,11 @@ function DraggableSleeve({ album, isLoaded, onMountAlbum }: DraggableSleeveProps
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              onMountAlbum(album);
+              foleyEngine.playCrateFlip();
+              onInspectAlbum(album);
             }}
           >
-            {isLoaded ? '已上架' : '上盘播放'}
+            {isLoaded ? '查看封套' : '取出抽碟'}
           </button>
         </div>
       </div>
@@ -97,7 +110,7 @@ interface RecordShelfProps {
   searchQuery: string;
   onSourceFilterChange: (source: ShelfSourceFilter) => void;
   onSearchChange: (q: string) => void;
-  onMountAlbum: (album: RecordAlbum) => void;
+  onInspectAlbum: (album: RecordAlbum) => void;
   onOpenLibraryModal: () => void;
   onOpenNeteaseModal: () => void;
 }
@@ -109,23 +122,26 @@ export function RecordShelf({
   searchQuery,
   onSourceFilterChange,
   onSearchChange,
-  onMountAlbum,
+  onInspectAlbum,
   onOpenLibraryModal,
   onOpenNeteaseModal,
 }: RecordShelfProps) {
   return (
-    <section className="record-shelf-section" aria-label="Record shelf">
-      <div className="shelf-toolbar">
-        <div className="shelf-heading-wrap">
-          <h2>RECORD SHELF</h2>
-          <span className="shelf-count">{albums.length} 张黑胶</span>
+    <section className="wooden-crate-section" aria-label="Wooden vinyl record crate">
+      {/* Top walnut crate rail with brass divider tabs */}
+      <div className="crate-top-rail">
+        <div className="crate-heading-group">
+          <div className="brass-crate-plaque">
+            <h2>VINYL ARCHIVE CRATE</h2>
+            <span className="shelf-count">{albums.length} LPs</span>
+          </div>
 
-          <div className="shelf-source-tabs" role="tablist" aria-label="筛选唱片来源">
+          <div className="crate-divider-tabs" role="tablist" aria-label="筛选唱片来源">
             {(
               [
-                { id: 'all', label: '全部唱片' },
-                { id: 'local', label: '本地无损' },
-                { id: 'netease', label: '网易云 VIP' },
+                { id: 'all', label: '全部藏碟' },
+                { id: 'local', label: '本地母带' },
+                { id: 'netease', label: '网易云黑胶' },
               ] as const
             ).map((tab) => (
               <button
@@ -133,8 +149,11 @@ export function RecordShelf({
                 type="button"
                 role="tab"
                 aria-selected={sourceFilter === tab.id}
-                className={`source-tab-btn ${sourceFilter === tab.id ? 'is-active' : ''}`}
-                onClick={() => onSourceFilterChange(tab.id)}
+                className={`crate-tab-btn ${sourceFilter === tab.id ? 'is-active' : ''}`}
+                onClick={() => {
+                  foleyEngine.playCrateFlip();
+                  onSourceFilterChange(tab.id);
+                }}
               >
                 {tab.label}
               </button>
@@ -142,54 +161,57 @@ export function RecordShelf({
           </div>
         </div>
 
-        <label className="shelf-search">
-          <Search size={14} aria-hidden="true" />
+        <label className="crate-search-holder">
+          <Search size={13} aria-hidden="true" />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="搜索专辑、歌单或艺术家..."
+            placeholder="在木箱中翻找专辑、艺术家..."
             aria-label="Search records"
           />
         </label>
       </div>
 
-      {albums.length === 0 ? (
-        <div className="shelf-empty-state">
-          <Music size={30} />
-          <h3>
-            {sourceFilter === 'netease'
-              ? '还没有同步网易云唱片'
-              : sourceFilter === 'local'
-                ? '还没有导入本地无损曲库'
-                : '唱片架还是空的'}
-          </h3>
-          <p>
-            支持导入本地无损目录（FLAC / WAV / ALAC）或登录你的网易云音乐黑胶 VIP，所有歌曲都会压制成 3D 黑胶唱片，拖动至转盘即可播放。
-          </p>
-          <div className="empty-cta-row">
-            <button type="button" className="primary-btn" onClick={onOpenNeteaseModal}>
-              <Cloud size={15} />
-              登录网易云 VIP 同步歌曲
-            </button>
-            <button type="button" className="secondary-btn" onClick={onOpenLibraryModal}>
-              <FolderPlus size={15} />
-              导入本地无损目录
-            </button>
+      {/* Slatted wood interior bay */}
+      <div className="crate-interior">
+        {albums.length === 0 ? (
+          <div className="shelf-empty-state">
+            <Music size={30} />
+            <h3>
+              {sourceFilter === 'netease'
+                ? '木箱里还没有网易云黑胶'
+                : sourceFilter === 'local'
+                  ? '木箱里还没有本地无损唱片'
+                  : '实木唱片箱还是空的'}
+            </h3>
+            <p>
+              导入本地无损母带目录（FLAC / WAV / ALAC）或同步网易云黑胶 VIP，每一张唱片都会装入 12 寸纸质封套，点开抽碟或拖至转盘按真实步骤放盘聆听。
+            </p>
+            <div className="empty-cta-row">
+              <button type="button" className="primary-btn" onClick={onOpenNeteaseModal}>
+                <Cloud size={15} />
+                同步网易云 VIP 唱片
+              </button>
+              <button type="button" className="secondary-btn" onClick={onOpenLibraryModal}>
+                <FolderPlus size={15} />
+                导入本地无损目录
+              </button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="shelf-grid">
-          {albums.map((album) => (
-            <DraggableSleeve
-              key={album.id}
-              album={album}
-              isLoaded={album.id === loadedAlbumId}
-              onMountAlbum={onMountAlbum}
-            />
-          ))}
-        </div>
-      )}
+        ) : (
+          <div className="shelf-grid">
+            {albums.map((album) => (
+              <DraggableSleeve
+                key={album.id}
+                album={album}
+                isLoaded={album.id === loadedAlbumId}
+                onInspectAlbum={onInspectAlbum}
+              />
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

@@ -150,23 +150,215 @@ class FoleyEngineSingleton {
     friction.start(now);
   }
 
-  /** Subtle hydraulic cueing lever release */
+  /** Dry kraft/anti-static paper inner-sleeve rustle when sliding vinyl out or back in */
+  playSleeveSlide(intensity = 1): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.24;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, dur);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1650, now);
+    bp.frequency.exponentialRampToValueAtTime(2850, now + dur * 0.65);
+    bp.frequency.exponentialRampToValueAtTime(1350, now + dur);
+    bp.Q.value = 1.15;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 650;
+
+    const gain = ctx.createGain();
+    const peak = Math.max(0.02, Math.min(0.14, 0.085 * intensity));
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(hp).connect(bp).connect(gain).connect(ctx.destination);
+    noise.start(now);
+  }
+
+  /** Crisp dry cardboard jacket tap when flipping through the wooden record crate */
+  playCrateFlip(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, 0.045);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 920 + Math.random() * 240;
+    bp.Q.value = 1.5;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+
+    noise.connect(bp).connect(gain).connect(ctx.destination);
+    noise.start(now);
+  }
+
+  /** Tonearm rest-post clip snap when unlatching or parking the arm */
+  playTonearmClip(latching: boolean): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, 0.022);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = latching ? 2450 : 3100;
+    bp.Q.value = 3.2;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+
+    noise.connect(bp).connect(gain).connect(ctx.destination);
+    noise.start(now);
+  }
+
+  /** Subtle mechanical center-detent notch click when Pitch Fader locks into 0.0% Quartz */
+  playDetentClick(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1450, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.015);
+
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.02);
+  }
+
+  /** Crisp electromechanical internal preamp relay click (Pure Direct <-> Tube Phono / Power) */
+  playPreampRelay(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, 0.016);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 4200;
+    bp.Q.value = 4.0;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
+    noise.connect(bp).connect(gain).connect(ctx.destination);
+    noise.start(now);
+  }
+
+  /** Heavy machined brass record stabilizer weight clink-thud on spindle or desk coaster */
+  playBrassWeight(onSpindle: boolean): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Low dense weight thump
+    const thud = ctx.createOscillator();
+    const tGain = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(onSpindle ? 140 : 105, now);
+    thud.frequency.exponentialRampToValueAtTime(48, now + 0.07);
+    tGain.gain.setValueAtTime(0.001, now);
+    tGain.gain.linearRampToValueAtTime(0.2, now + 0.005);
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    thud.connect(tGain).connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.09);
+
+    // Subtle brass harmonic ring
+    const ring = ctx.createOscillator();
+    const rGain = ctx.createGain();
+    ring.type = 'sine';
+    ring.frequency.setValueAtTime(onSpindle ? 1860 : 1320, now);
+    rGain.gain.setValueAtTime(0.045, now);
+    rGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+    ring.connect(rGain).connect(ctx.destination);
+    ring.start(now);
+    ring.stop(now + 0.15);
+  }
+
+  /** Soft knock on closed acrylic dust cover when trying to handle vinyl before opening lid */
+  playAcrylicKnock(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(360, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.06);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  /** Fine carbon-fiber anti-static bristle sweep across spinning grooves */
+  playCarbonBrushSweep(durationSec = 2.6): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, durationSec);
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3200;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(5400, now);
+    bp.frequency.linearRampToValueAtTime(6400, now + durationSec * 0.5);
+    bp.frequency.linearRampToValueAtTime(4600, now + durationSec);
+    bp.Q.value = 0.9;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.042, now + 0.28);
+    gain.gain.setValueAtTime(0.038, now + durationSec - 0.35);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+    noise.connect(hp).connect(bp).connect(gain).connect(ctx.destination);
+    noise.start(now);
+  }
+
+  /** Subtle hydraulic cueing lever release & piston descent hiss */
   playCueLever(up: boolean): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
 
     const noise = ctx.createBufferSource();
-    noise.buffer = this.createNoiseBuffer(ctx, 0.06);
+    noise.buffer = this.createNoiseBuffer(ctx, up ? 0.065 : 0.14);
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
     bp.frequency.setValueAtTime(up ? 1400 : 1050, now);
-    bp.frequency.linearRampToValueAtTime(up ? 1900 : 720, now + 0.055);
+    bp.frequency.linearRampToValueAtTime(up ? 1900 : 620, now + (up ? 0.055 : 0.13));
     bp.Q.value = 3.0;
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.055, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.058);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (up ? 0.06 : 0.135));
 
     noise.connect(bp).connect(gain).connect(ctx.destination);
     noise.start(now);
