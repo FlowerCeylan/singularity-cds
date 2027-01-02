@@ -297,8 +297,8 @@ function main() {
 
   desktop.on('exit', (code) => {
     const elapsedMs = Date.now() - startedAt;
-    if (code && code !== 0 && elapsedMs < 8000) {
-      logErr(`[Warn] Electron desktop window exited early (code ${code}).`);
+    if ((code !== 0 && elapsedMs < 8000) || elapsedMs < 1500) {
+      logErr(`[Warn] Electron desktop window exited early (code ${code ?? 'signal'} after ${elapsedMs}ms).`);
       logErr('[Fallback] Automatically starting Singularity Turntable in Browser Mode instead...');
       launchWebServer();
       return;
