@@ -65,21 +65,24 @@ function ensurePnpm() {
   const existing = resolvePnpmCommand();
   if (existing) return existing;
 
-  log('[Setup] pnpm not found — attempting automatic setup via corepack / npm...');
-  const corepack = runSync(isWin ? 'corepack.cmd' : 'corepack', ['enable', 'pnpm']);
-  if (corepack.status === 0) {
-    const afterCorepack = resolvePnpmCommand();
-    if (afterCorepack) return afterCorepack;
-  }
-
-  const npmInstall = runSync(isWin ? 'npm.cmd' : 'npm', ['install', '-g', 'pnpm']);
+  log('[Setup] pnpm not found — installing pnpm via npm...');
+  const npmInstall = runSync(isWin ? 'npm.cmd' : 'npm', [
+    'install',
+    '-g',
+    'pnpm',
+    '--allow-scripts=pnpm',
+  ]);
   if (npmInstall.status === 0) {
     const afterNpm = resolvePnpmCommand();
     if (afterNpm) return afterNpm;
   }
 
   logErr('[Error] Could not install pnpm automatically.');
-  logErr(isMac ? '        Run: brew install pnpm' : '        Run: npm install -g pnpm');
+  logErr(
+    isMac
+      ? '        Run: brew install pnpm'
+      : '        Run: npm.cmd install -g pnpm --allow-scripts=pnpm',
+  );
   process.exit(1);
 }
 
@@ -276,21 +279,29 @@ function main() {
     return;
   }
 
-  // 7. Launch native Electron desktop window
+  // 7. Launch native Electron desktop window (strip ELECTRON_RUN_AS_NODE so IDE terminals don't break Electron)
   log('[Ready] Launching Singularity Turntable Desktop App...');
+  const desktopEnv = {
+    ...process.env,
+    VINYL_NODE_BIN: process.execPath,
+  };
+  delete desktopEnv.ELECTRON_RUN_AS_NODE;
+
+  const startedAt = Date.now();
   const desktop = spawn(pnpm.cmd, ['--filter', '@vinyl/desktop', 'start'], {
     cwd: REPO_ROOT,
     stdio: 'inherit',
     shell: isWin,
-    env: {
-      ...process.env,
-      VINYL_NODE_BIN: process.execPath,
-    },
+    env: desktopEnv,
   });
 
   desktop.on('exit', (code) => {
-    if (code && code !== 0) {
-      logErr(`[Warn] Desktop app exited with code ${code}. You can always run browser mode via: node scripts/run.mjs --web`);
+    const elapsedMs = Date.now() - startedAt;
+    if (code && code !== 0 && elapsedMs < 8000) {
+      logErr(`[Warn] Electron desktop window exited early (code ${code}).`);
+      logErr('[Fallback] Automatically starting Singularity Turntable in Browser Mode instead...');
+      launchWebServer();
+      return;
     }
     process.exit(code ?? 0);
   });

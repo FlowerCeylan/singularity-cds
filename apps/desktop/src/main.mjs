@@ -21,7 +21,7 @@ let quitting = false;
 function isNode22Plus(binary) {
   const res = spawnSync(binary, ['-p', 'process.versions.node'], {
     encoding: 'utf8',
-    timeout: 3000,
+    timeout: 10000,
     windowsHide: true,
   });
   if (res.status !== 0 || !res.stdout) return false;
@@ -68,6 +68,7 @@ function buildChildEnv() {
     PORT: '0',
     HOST: '127.0.0.1',
   };
+  delete env.ELECTRON_RUN_AS_NODE;
 
   if (process.platform === 'darwin') {
     const macPrefix = [
@@ -88,6 +89,7 @@ function startLocalServer() {
   }
 
   const nodeBin = resolveNode22Binary();
+  console.log(`[desktop] Starting local audio server via ${nodeBin}`);
 
   return new Promise((resolve, reject) => {
     const child = spawn(nodeBin, [SERVER_ENTRY], {
@@ -249,8 +251,16 @@ function createWindow(url) {
   });
 
   if (!IS_SMOKE_TEST) {
+    const showFallback = setTimeout(() => {
+      if (!win.isDestroyed() && !win.isVisible()) {
+        win.show();
+      }
+    }, 3500);
     win.once('ready-to-show', () => {
-      win.show();
+      clearTimeout(showFallback);
+      if (!win.isDestroyed()) {
+        win.show();
+      }
     });
   }
 

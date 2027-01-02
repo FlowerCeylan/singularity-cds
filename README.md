@@ -29,14 +29,15 @@ source ~/.zshrc
 **Windows**（PowerShell）：
 ```powershell
 winget install OpenJS.NodeJS.LTS Gyan.FFmpeg
-corepack enable pnpm
+npm.cmd install -g pnpm --allow-scripts=pnpm
 ```
 
 ### 2. 双平台一键启动桌面 App（独立窗口，无浏览器）
 
+- **Windows & macOS 通用命令**：`node scripts/run.mjs`（若桌面模式受限，自动降级为浏览器模式；或直接 `node scripts/run.mjs --web`）
 - **macOS**：双击或运行 `./scripts/start-macos.command`
 - **Windows**：双击或运行 `scripts\start-windows.bat`
-- **跨平台命令行**：`pnpm install && pnpm app`
+- **环境自检**：`node scripts/run.mjs --check`
 
 ### 3. 即时热更新测试（改代码秒级刷新）
 
