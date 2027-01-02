@@ -8,7 +8,7 @@ where node >nul 2>nul
 if errorlevel 1 (
   echo [Error] Node.js not found. Please install Node.js 22.13+ first:
   echo         winget install OpenJS.NodeJS.LTS
-  echo         (Or download LTS from https://nodejs.org/)
+  echo         Or download LTS from https://nodejs.org/
   echo.
   pause
   exit /b 1
