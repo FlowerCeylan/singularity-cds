@@ -58,16 +58,14 @@
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "zip",
           "arch": [
             "x64"
           ]
         }
       ],
-      "signAndEditExecutable": false
-    },
-    "portable": {
-      "artifactName": "Singularity-Turntable-Portable-win-x64.exe"
+      "signAndEditExecutable": false,
+      "artifactName": "Singularity-Turntable-win-x64.zip"
     }
   }
 }
