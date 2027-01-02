@@ -20,7 +20,7 @@
     "test": "node --test tests/core.test.ts",
     "test:e2e": "node --test tests/e2e-server.test.ts",
     "test:smoke": "node scripts/smoke-desktop.mjs",
-    "typecheck": "pnpm --filter @vinyl/shared typecheck && pnpm --filter @vinyl/server typecheck && pnpm --filter @vinyl/web typecheck",
+    "typecheck": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server typecheck && pnpm --filter @vinyl/web typecheck",
     "lint": "eslint packages apps"
   },
   "devDependencies": {
