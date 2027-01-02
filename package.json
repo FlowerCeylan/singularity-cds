@@ -10,12 +10,16 @@
   },
   "scripts": {
     "app": "pnpm build && pnpm --filter @vinyl/desktop start",
+    "dev:app": "node scripts/dev-app.mjs",
     "dev": "pnpm --filter @vinyl/shared build && pnpm --parallel --filter @vinyl/server --filter @vinyl/web dev",
+    "dev:lan": "pnpm --filter @vinyl/shared build && pnpm --parallel --filter @vinyl/server --filter @vinyl/web dev:lan",
     "dev:server": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server dev",
     "dev:web": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/web dev",
     "build": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server build && pnpm --filter @vinyl/web build",
     "start": "pnpm --filter @vinyl/server start",
     "test": "node --test tests/core.test.ts",
+    "test:e2e": "node --test tests/e2e-server.test.ts",
+    "test:smoke": "node scripts/smoke-desktop.mjs",
     "typecheck": "pnpm --filter @vinyl/shared typecheck && pnpm --filter @vinyl/server typecheck && pnpm --filter @vinyl/web typecheck",
     "lint": "eslint packages apps"
   },

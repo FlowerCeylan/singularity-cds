@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { FastifyInstance } from 'fastify';
@@ -58,7 +59,7 @@ export function registerLibraryRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message || 'Invalid body' });
     }
 
-    const resolved = path.resolve(parsed.data.absPath.replace(/^~(?=$|\/|\\)/, process.env.HOME || '~'));
+    const resolved = path.resolve(parsed.data.absPath.replace(/^~(?=$|\/|\\)/, os.homedir()));
     if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
       return reply.code(400).send({ error: `Directory not found: ${resolved}` });
     }

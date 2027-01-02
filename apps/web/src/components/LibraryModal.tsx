@@ -120,6 +120,8 @@ export function LibraryModal({
   };
 
   const isMacos = health?.platform === 'darwin';
+  const hasDesktopPicker = typeof window !== 'undefined' && Boolean(window.vinylDesktop?.pickFolder);
+  const canUseNativePicker = hasDesktopPicker || isMacos;
 
   return (
     <dialog
@@ -146,10 +148,10 @@ export function LibraryModal({
         </header>
 
         <div className="dialog-body">
-          {isMacos && (
+          {canUseNativePicker && (
             <div className="macos-picker-banner">
               <div>
-                <strong>macOS Finder 快速导入</strong>
+                <strong>{isMacos ? 'macOS Finder 快速导入' : '系统原生文件夹快速导入'}</strong>
                 <p>直接唤起系统原生文件夹选择器，自动读取封面并按 22 分钟自动分 A/B 面。</p>
               </div>
               <button
@@ -172,7 +174,7 @@ export function LibraryModal({
                   type="text"
                   value={absPath}
                   onChange={(e) => setAbsPath(e.target.value)}
-                  placeholder={isMacos ? '~/Music/Lossless' : '/path/to/music'}
+                  placeholder={isMacos ? '~/Music/Lossless' : 'C:\\Users\\You\\Music\\Lossless'}
                   disabled={busy}
                 />
               </label>
