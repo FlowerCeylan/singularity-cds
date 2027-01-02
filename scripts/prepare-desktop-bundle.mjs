@@ -126,19 +126,64 @@ function main() {
   const stagedShared = path.join(SERVER_STAGE, 'node_modules', '@vinyl', 'shared');
   if (fs.existsSync(stagedShared)) {
     const realShared = fs.realpathSync(stagedShared);
-    fs.rmSync(path.join(realShared, 'src'), { recursive: true, force: true });
-    copyFilteredDir(path.join(REPO_ROOT, 'packages', 'shared', 'dist'), path.join(realShared, 'dist'));
+    const repoShared = path.join(REPO_ROOT, 'packages', 'shared');
+    if (path.resolve(realShared) !== path.resolve(repoShared)) {
+      fs.rmSync(path.join(realShared, 'src'), { recursive: true, force: true });
+      copyFilteredDir(path.join(repoShared, 'dist'), path.join(realShared, 'dist'));
+    }
   }
 
-  console.log('[pack] 3/4 Copying minified @vinyl/web static assets (zero sourcemaps)...');
+  console.log('[pack] 3/5 Copying minified @vinyl/web static assets (zero sourcemaps)...');
   copyFilteredDir(path.join(REPO_ROOT, 'apps', 'web', 'dist'), WEB_STAGE);
 
-  console.log('[pack] 4/4 Pruning sourcemaps, type definitions, docs, and tests...');
+  console.log('[pack] 4/5 Checking Electron embedded node:sqlite support...');
+  const RUNTIME_STAGE = path.join(BUNDLE_ROOT, 'runtime');
+  fs.mkdirSync(RUNTIME_STAGE, { recursive: true });
+
+  const electronBin = path.join(
+    REPO_ROOT,
+    'apps',
+    'desktop',
+    'node_modules',
+    'electron',
+    'dist',
+    isWin ? 'electron.exe' : 'electron',
+  );
+
+  let electronHasSqlite = false;
+  if (fs.existsSync(electronBin)) {
+    const probe = spawnSync(
+      electronBin,
+      ['-e', "import('node:sqlite').then(()=>process.exit(0),()=>process.exit(1))"],
+      {
+        stdio: 'ignore',
+        timeout: 10000,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      },
+    );
+    electronHasSqlite = probe.status === 0;
+  }
+
+  if (electronHasSqlite) {
+    console.log('[pack] Electron embedded Node supports node:sqlite -> skipping duplicate node binary!');
+    fs.writeFileSync(path.join(RUNTIME_STAGE, '.embedded'), 'electron\n', 'utf8');
+  } else {
+    const targetNode = path.join(RUNTIME_STAGE, isWin ? 'node.exe' : 'node');
+    console.log(
+      `[pack] Electron build omits node:sqlite -> bundling self-contained ${path.basename(targetNode)} from ${process.execPath}`,
+    );
+    fs.copyFileSync(process.execPath, targetNode);
+  }
+
+  console.log('[pack] 5/5 Pruning sourcemaps, type definitions, docs, and tests...');
   pruneNodeModulesBloat(SERVER_STAGE);
 
   const serverMb = (measureDirBytes(SERVER_STAGE) / (1024 * 1024)).toFixed(2);
   const webMb = (measureDirBytes(WEB_STAGE) / (1024 * 1024)).toFixed(2);
-  console.log(`[pack] Staged payload ready -> server: ${serverMb} MB, web: ${webMb} MB`);
+  const runtimeMb = (measureDirBytes(RUNTIME_STAGE) / (1024 * 1024)).toFixed(2);
+  console.log(
+    `[pack] Staged payload ready -> server: ${serverMb} MB, web: ${webMb} MB, runtime: ${runtimeMb} MB`,
+  );
 }
 
 main();

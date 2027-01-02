@@ -39,6 +39,10 @@
       {
         "from": ".bundle/web",
         "to": "web"
+      },
+      {
+        "from": ".bundle/runtime",
+        "to": "runtime"
       }
     ],
     "win": {

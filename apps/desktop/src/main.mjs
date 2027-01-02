@@ -13,6 +13,13 @@ const SERVER_ENTRY = IS_PACKAGED
   ? path.join(process.resourcesPath, 'server', 'dist', 'index.js')
   : path.join(REPO_ROOT, 'apps', 'server', 'dist', 'index.js');
 const PACKAGED_WEB_DIR = IS_PACKAGED ? path.join(process.resourcesPath, 'web') : '';
+const PACKAGED_NODE_BIN = IS_PACKAGED
+  ? path.join(
+      process.resourcesPath,
+      'runtime',
+      process.platform === 'win32' ? 'node.exe' : 'node',
+    )
+  : '';
 const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
 
 const DEV_URL = process.env.VINYL_DEV_URL?.trim() || '';
@@ -23,23 +30,36 @@ let serverProcess = null;
 let serverUrl = null;
 let quitting = false;
 
-function isNode22Plus(binary) {
-  const res = spawnSync(binary, ['-p', 'process.versions.node'], {
-    encoding: 'utf8',
-    timeout: 10000,
-    windowsHide: true,
-  });
-  if (res.status !== 0 || !res.stdout) return false;
-  const parts = res.stdout.trim().split('.').map(Number);
-  const major = parts[0] || 0;
-  const minor = parts[1] || 0;
-  return major > 22 || (major === 22 && minor >= 13);
+function hasNodeSqliteSupport(binary, asElectronNode = false) {
+  if (!binary) return false;
+  const probeEnv = { ...process.env };
+  if (asElectronNode) probeEnv.ELECTRON_RUN_AS_NODE = '1';
+  else delete probeEnv.ELECTRON_RUN_AS_NODE;
+
+  const res = spawnSync(
+    binary,
+    [
+      '-e',
+      "const [a,b]=process.versions.node.split('.').map(Number); if(a<22||(a===22&&b<13)) process.exit(1); import('node:sqlite').then(()=>process.exit(0),()=>process.exit(1));",
+    ],
+    {
+      encoding: 'utf8',
+      timeout: 10000,
+      windowsHide: true,
+      env: probeEnv,
+    },
+  );
+  return res.status === 0;
 }
 
 function resolveNodeRuntime() {
-  // In packaged standalone .exe, reuse Electron 35's built-in Node 22.14+ (includes node:sqlite!)
-  // so users need ZERO external Node.js installation and the .exe stays ~80MB smaller.
-  if (IS_PACKAGED) {
+  // 1. In packaged standalone .exe, prefer bundled Node 22 runtime if present (100% self-contained!)
+  if (IS_PACKAGED && PACKAGED_NODE_BIN && fs.existsSync(PACKAGED_NODE_BIN)) {
+    return { binary: PACKAGED_NODE_BIN, asElectronNode: false };
+  }
+
+  // 2. If Electron's embedded Node supports node:sqlite directly, reuse it with 0 extra size
+  if (IS_PACKAGED && hasNodeSqliteSupport(process.execPath, true)) {
     return { binary: process.execPath, asElectronNode: true };
   }
 
@@ -61,13 +81,20 @@ function resolveNodeRuntime() {
   const candidates = [process.env.VINYL_NODE_BIN, ...platformCandidates, 'node'].filter(Boolean);
 
   for (const candidate of candidates) {
-    if (isNode22Plus(candidate)) {
+    if (hasNodeSqliteSupport(candidate, false)) {
       return { binary: candidate, asElectronNode: false };
     }
   }
 
-  // Fallback to Electron's embedded Node 22 runtime if external Node 22 is missing
-  return { binary: process.execPath, asElectronNode: true };
+  if (hasNodeSqliteSupport(process.execPath, true)) {
+    return { binary: process.execPath, asElectronNode: true };
+  }
+
+  throw new Error(
+    process.platform === 'win32'
+      ? 'Node.js 22.13+ with built-in node:sqlite is required. Install via: winget install OpenJS.NodeJS.LTS'
+      : 'Node.js 22.13+ with built-in node:sqlite is required. Install via: brew install node@22',
+  );
 }
 
 function buildChildEnv(asElectronNode) {
@@ -237,7 +264,8 @@ function buildAppMenu() {
 }
 
 function failSmoke(reason) {
-  console.error(`::error title=Electron Smoke Test Failed::${reason}`);
+  const flatReason = String(reason).replace(/\r?\n/g, ' | ').slice(0, 900);
+  console.error(`::error title=Electron Smoke Test Failed::${flatReason}`);
   console.error(`[smoke] FAILED: ${reason}`);
   quitting = true;
   stopLocalServer();
