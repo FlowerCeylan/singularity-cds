@@ -8,3 +8,5 @@ dist/
 coverage/
 *.tsbuildinfo
 .last-build-rev
+apps/desktop/.bundle/
+apps/desktop/release/

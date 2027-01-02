@@ -1,5 +1,5 @@
 import type { RecordAlbum, Track } from '@vinyl/shared';
-import { Disc3, Radio, Sparkles } from 'lucide-react';
+import { Disc3, Sparkles, X } from 'lucide-react';
 import { formatDuration } from '../utils/turntableMath';
 
 const VINYL_PRESSING_SWATCHES = [
@@ -11,6 +11,7 @@ const VINYL_PRESSING_SWATCHES = [
 ];
 
 interface QualityPanelProps {
+  open: boolean;
   album: RecordAlbum | null;
   activeSide: 'A' | 'B';
   activeTrack: Track | null;
@@ -18,12 +19,18 @@ interface QualityPanelProps {
   currentTimeSec: number;
   isPlaying: boolean;
   analogFxEnabled: boolean;
+  onClose: () => void;
   onSelectSide: (side: 'A' | 'B') => void;
   onSelectTrack: (trackIndex: number) => void;
   onChangeVinylColor: (hex: string) => void;
 }
 
+/**
+ * On-demand Archival Letterpress Liner Notes & Japanese OBI Insert Card.
+ * Opens only when clicking the 3D "Now Spinning" jacket stand or pressing [N].
+ */
 export function QualityPanel({
+  open,
   album,
   activeSide,
   activeTrack,
@@ -31,171 +38,202 @@ export function QualityPanel({
   currentTimeSec,
   isPlaying,
   analogFxEnabled,
+  onClose,
   onSelectSide,
   onSelectTrack,
   onChangeVinylColor,
 }: QualityPanelProps) {
+  if (!open) return null;
+
   const sideTracks = album ? album.tracks.filter((t) => t.side === activeSide) : [];
   const quality = activeTrack?.quality;
   const activeVinylColor = album?.pressing?.vinylColor || '#111113';
+  const catalogCode = album?.pressing?.catalogNumber || 'SGL-180G-ST';
 
   return (
-    <aside className="quality-panel" aria-label="Audio signal readout and tracklist">
-      <div className="panel-header">
-        <div className="panel-title-row">
-          <Radio size={15} className="accent-icon" />
-          <h2 className="panel-heading">SIGNAL MONITOR</h2>
+    <div
+      className="immersive-drawer-backdrop is-right"
+      role="dialog"
+      aria-modal="true"
+      aria-label="黑胶印刷曲目单与母带规格"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <aside className="liner-notes-folio">
+        <div className="obi-strip" aria-hidden="true">
+          <span className="obi-brand">SINGULARITY</span>
+          <span className="obi-vertical-text">
+            {album
+              ? activeTrack?.source === 'netease'
+                ? '高解析度云端黑胶压制盘 · 180g'
+                : '直驱发烧母带无损压制 · 180g'
+              : 'ARCHIVAL LINER FOLIO'}
+          </span>
+          <span className="obi-code">{analogFxEnabled ? 'TUBE' : 'DIRECT'}</span>
         </div>
-        <span
-          className={`signal-badge ${analogFxEnabled ? 'is-analog' : ''}`}
-          title={
-            analogFxEnabled
-              ? 'Analog FX active (subtle tube warmth + surface crackle)'
-              : 'Main Web Audio playback path has zero forced EQ or coloration'
-          }
-        >
-          {analogFxEnabled ? 'ANALOG FX' : 'PURE DIRECT'}
-        </span>
-      </div>
 
-      {/* Real-time Audio Quality Readout */}
-      <div className="signal-readout">
-        {quality ? (
-          <>
-            <div className="signal-tier-row">
-              <span className={`format-pill ${quality.lossless ? 'is-lossless' : ''}`}>
-                {quality.format}
-                {activeTrack?.needsTranscode ? ' → FLAC' : ''}
+        <div className="folio-paper-sheet">
+          <div className="folio-top-stamp">
+            <span className="folio-cat-no">{catalogCode}</span>
+            <div className="folio-top-right">
+              <span className="folio-signal-stamp">
+                {analogFxEnabled ? '12AX7 TUBE PHONO' : 'PURE DIRECT PCM'}
               </span>
-              {activeTrack?.source === 'netease' && (
-                <span className="source-pill is-netease">网易云 VIP</span>
-              )}
-              {activeTrack?.isTrial && (
-                <span className="trial-pill" title="该曲目当前仅返回 30 秒 VIP 试听片段">
-                  30s 试听片段
-                </span>
-              )}
-              <span className="tier-label">{quality.tierLabel}</span>
-            </div>
-
-            <div className="spec-grid">
-              <div className="spec-cell">
-                <span className="spec-label">SAMPLE RATE</span>
-                <span className="spec-value">
-                  {quality.sampleRate
-                    ? `${(quality.sampleRate / 1000).toFixed(quality.sampleRate % 1000 === 0 ? 0 : 1)} kHz`
-                    : '—'}
-                </span>
-              </div>
-              <div className="spec-cell">
-                <span className="spec-label">BIT DEPTH</span>
-                <span className="spec-value">
-                  {quality.bitDepth ? `${quality.bitDepth}-bit` : quality.lossless ? 'PCM' : 'Lossy'}
-                </span>
-              </div>
-              <div className="spec-cell">
-                <span className="spec-label">BITRATE</span>
-                <span className="spec-value">
-                  {quality.bitrate ? `${quality.bitrate} kbps` : '—'}
-                </span>
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className="signal-empty">
-            <Disc3 size={18} />
-            <span>Drop a record onto the platter to inspect lossless stream metrics</span>
-          </div>
-        )}
-      </div>
-
-      {/* Active Record Info & Side Selector */}
-      {album && (
-        <div className="album-monitor-section">
-          <div className="now-spinning-meta">
-            <div className="now-spinning-titles">
-              <h3 className="now-album-title">{album.title}</h3>
-              <p className="now-album-artist">
-                {album.artist}
-                {album.year ? ` · ${album.year}` : ''}
-              </p>
-            </div>
-            <div className="side-switcher" role="group" aria-label="Vinyl side selector">
               <button
                 type="button"
-                className={`side-btn ${activeSide === 'A' ? 'is-active' : ''}`}
-                onClick={() => onSelectSide('A')}
+                className="folio-close-btn"
+                onClick={onClose}
+                aria-label="收起曲目内页"
               >
-                SIDE A
-              </button>
-              <button
-                type="button"
-                className={`side-btn ${activeSide === 'B' ? 'is-active' : ''}`}
-                disabled={!album.hasSideB}
-                onClick={() => onSelectSide('B')}
-                title={album.hasSideB ? 'Flip disc to Side B' : 'Single-sided pressing (<= 22 min)'}
-              >
-                SIDE B
+                <X size={14} />
               </button>
             </div>
           </div>
 
-          {/* Vinyl Pressing Wax Tint */}
-          <div className="pressing-row">
-            <span className="pressing-label">
-              <Sparkles size={12} /> WAX PRESSING
-            </span>
-            <div className="swatch-row">
-              {VINYL_PRESSING_SWATCHES.map((swatch) => (
-                <button
-                  key={swatch.hex}
-                  type="button"
-                  className={`wax-swatch ${activeVinylColor.toLowerCase() === swatch.hex ? 'is-selected' : ''}`}
-                  style={{ backgroundColor: swatch.hex }}
-                  title={swatch.name}
-                  aria-label={`Set vinyl pressing to ${swatch.name}`}
-                  onClick={() => onChangeVinylColor(swatch.hex)}
-                />
-              ))}
-            </div>
-          </div>
+          {album ? (
+            <>
+              <header className="folio-album-header">
+                <div className="folio-title-block">
+                  <h2 className="folio-album-title">{album.title}</h2>
+                  <p className="folio-album-artist">
+                    {album.artist}
+                    {album.year ? ` — ${album.year}` : ''}
+                  </p>
+                </div>
 
-          {/* Active Side Tracklist */}
-          <ol className="tracklist">
-            {sideTracks.map((track, idx) => {
-              const isCurrent = idx === currentTrackIndex;
-              return (
-                <li key={track.id}>
+                <div className="folio-side-tabs" role="group" aria-label="Vinyl side selector">
                   <button
                     type="button"
-                    className={`track-row ${isCurrent ? 'is-current' : ''}`}
-                    onClick={() => onSelectTrack(idx)}
+                    className={`folio-side-btn ${activeSide === 'A' ? 'is-active' : ''}`}
+                    onClick={() => onSelectSide('A')}
                   >
-                    <span className="track-index">
-                      {isCurrent && isPlaying ? '▶' : String(track.trackNo || idx + 1).padStart(2, '0')}
-                    </span>
-                    <span className="track-title-wrap">
-                      <span className="track-title">{track.title}</span>
-                      <span className="track-sub">
-                        {track.quality.format}
-                        {track.quality.bitDepth ? ` ${track.quality.bitDepth}b` : ''}
-                        {track.quality.sampleRate
-                          ? `/${(track.quality.sampleRate / 1000).toFixed(track.quality.sampleRate % 1000 === 0 ? 0 : 1)}k`
-                          : ''}
-                      </span>
-                    </span>
-                    <span className="track-time">
-                      {isCurrent
-                        ? `${formatDuration(currentTimeSec)} / ${formatDuration(track.duration)}`
-                        : formatDuration(track.duration)}
-                    </span>
+                    SIDE A
                   </button>
-                </li>
-              );
-            })}
-          </ol>
+                  <button
+                    type="button"
+                    className={`folio-side-btn ${activeSide === 'B' ? 'is-active' : ''}`}
+                    disabled={!album.hasSideB}
+                    onClick={() => onSelectSide('B')}
+                    title={album.hasSideB ? '按真实流程停盘并翻转至 B 面' : '单面压制唱片 (<= 22 分钟)'}
+                  >
+                    SIDE B
+                  </button>
+                </div>
+              </header>
+
+              <div className="folio-master-stamp">
+                <div className="stamp-cell">
+                  <span className="stamp-key">FORMAT</span>
+                  <strong className="stamp-val">
+                    {quality ? `${quality.format}${activeTrack?.needsTranscode ? ' → FLAC' : ''}` : '—'}
+                  </strong>
+                </div>
+                <div className="stamp-cell">
+                  <span className="stamp-key">SAMPLE</span>
+                  <strong className="stamp-val">
+                    {quality?.sampleRate
+                      ? `${(quality.sampleRate / 1000).toFixed(quality.sampleRate % 1000 === 0 ? 0 : 1)} kHz`
+                      : '—'}
+                  </strong>
+                </div>
+                <div className="stamp-cell">
+                  <span className="stamp-key">DEPTH</span>
+                  <strong className="stamp-val">
+                    {quality?.bitDepth ? `${quality.bitDepth}-BIT` : quality?.lossless ? 'PCM' : 'LOSSY'}
+                  </strong>
+                </div>
+                <div className="stamp-cell">
+                  <span className="stamp-key">RATE</span>
+                  <strong className="stamp-val">
+                    {quality?.bitrate ? `${quality.bitrate}k` : '—'}
+                  </strong>
+                </div>
+              </div>
+
+              {activeTrack?.isTrial && (
+                <div className="folio-trial-notice">
+                  当前曲目为网易云 30 秒 VIP 试听压制片段
+                </div>
+              )}
+
+              <div className="folio-tracklist-section">
+                <div className="folio-section-rule">
+                  <span>PROGRAM — SIDE {activeSide}</span>
+                  <span>CLICK TO CUE ARM</span>
+                </div>
+
+                <ol className="folio-tracklist">
+                  {sideTracks.map((track, idx) => {
+                    const isCurrent = idx === currentTrackIndex;
+                    return (
+                      <li key={track.id}>
+                        <button
+                          type="button"
+                          className={`folio-track-row ${isCurrent ? 'is-current' : ''}`}
+                          onClick={() => onSelectTrack(idx)}
+                        >
+                          <span className="folio-track-no">
+                            {isCurrent && isPlaying
+                              ? '◆'
+                              : String(track.trackNo || idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="folio-track-name" title={track.title}>
+                            {track.title}
+                          </span>
+                          <span className="folio-dotted-leader" aria-hidden="true" />
+                          <span className="folio-track-dur">
+                            {isCurrent
+                              ? `${formatDuration(currentTimeSec)} / ${formatDuration(track.duration)}`
+                              : formatDuration(track.duration)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+
+              <div className="folio-wax-footer">
+                <span className="folio-wax-label">
+                  <Sparkles size={11} />
+                  180g WAX COMPOUND
+                </span>
+                <div className="swatch-row">
+                  {VINYL_PRESSING_SWATCHES.map((swatch) => (
+                    <button
+                      key={swatch.hex}
+                      type="button"
+                      className={`wax-swatch ${activeVinylColor.toLowerCase() === swatch.hex ? 'is-selected' : ''}`}
+                      style={{ backgroundColor: swatch.hex }}
+                      title={swatch.name}
+                      aria-label={`Set vinyl pressing to ${swatch.name}`}
+                      onClick={() => onChangeVinylColor(swatch.hex)}
+                    />
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="folio-empty-card">
+              <Disc3 size={28} className="folio-empty-icon" />
+              <h3>LINER NOTES FOLIO</h3>
+              <p>
+                点击桌角左侧的 3D 实木唱片箱挑选一张黑胶，抽出纸袋轻放上主轴后，此处将展开该唱片的印刷曲目单与母带规格。
+              </p>
+              <div className="folio-ritual-guide">
+                <span>物理操作指引：</span>
+                <ol>
+                  <li>点击唱机左前方 POWER 旋钮通电，点亮频闪灯与 3D 模拟 VU 表</li>
+                  <li>点击透明亚克力防尘盖将其掀开</li>
+                  <li>点击左侧 3D 木箱抽碟放盘，按下 START 启动转盘</li>
+                  <li>拖动 3D 唱头提把落针，或点击右侧 3D 胆前级旋钮与电子管调音</li>
+                </ol>
+              </div>
+            </div>
+          )}
         </div>
-      )}
-    </aside>
+      </aside>
+    </div>
   );
 }

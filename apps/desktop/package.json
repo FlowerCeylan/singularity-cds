@@ -1,13 +1,71 @@
 {
   "name": "@vinyl/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
+  "description": "Singularity Turntable — Panoramic 3D Audiophile Vinyl Player",
   "main": "src/main.mjs",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "pack:win": "node ../../scripts/prepare-desktop-bundle.mjs && electron-builder --win --x64",
+    "pack:dir": "node ../../scripts/prepare-desktop-bundle.mjs && electron-builder --win --x64 --dir"
   },
-  "dependencies": {
-    "electron": "^35.2.0"
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.flowerceylan.singularity-turntable",
+    "productName": "Singularity Turntable",
+    "asar": true,
+    "compression": "maximum",
+    "removePackageScripts": true,
+    "afterPack": "../../scripts/prune-electron-pack.cjs",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!node_modules/**/*",
+      "!.bundle/**/*",
+      "!release/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": ".bundle/server",
+        "to": "server",
+        "filter": [
+          "**/*",
+          "node_modules/**/*"
+        ]
+      },
+      {
+        "from": ".bundle/web",
+        "to": "web",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": ".bundle/runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "artifactName": "Singularity-Turntable-win-x64.zip"
+    }
   }
 }

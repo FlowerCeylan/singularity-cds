@@ -38,7 +38,10 @@ class AudioEngineSingleton {
   private analogFxEnabled = false;
   private warmthLevel = 0.35;
   private crackleLevel = 0.28;
+  private dustFactor = 1.0; // 1.0 = normal surface dust, lowered to ~0.22 after carbon-fiber brush sweep
   private needleOnSpinningWax = false;
+  private nominalRate = 1.0;
+  private nudgeRateFactor = 1.0;
 
   constructor() {
     this.audio = new Audio();
@@ -163,7 +166,7 @@ class AudioEngineSingleton {
     // Crackle fades in ONLY when Analog FX is enabled AND stylus rests on spinning wax
     const activeCrackleGain =
       this.analogFxEnabled && this.needleOnSpinningWax && !this.muted
-        ? this.crackleLevel * 0.08 * this.targetVolume
+        ? this.crackleLevel * this.dustFactor * 0.08 * this.targetVolume
         : 0;
     this.crackleGain.gain.setTargetAtTime(activeCrackleGain, now, 0.08);
   }
@@ -176,6 +179,11 @@ class AudioEngineSingleton {
     this.analogFxEnabled = params.enabled;
     this.warmthLevel = Math.max(0, Math.min(1, params.warmthLevel));
     this.crackleLevel = Math.max(0, Math.min(1, params.crackleLevel));
+    this.syncAnalogFxNodes();
+  }
+
+  setDustFactor(factor: number): void {
+    this.dustFactor = Math.max(0.15, Math.min(1, factor));
     this.syncAnalogFxNodes();
   }
 
@@ -271,12 +279,8 @@ class AudioEngineSingleton {
     this.musicGain.gain.linearRampToValueAtTime(target, now + durationMs / 1000);
   }
 
-  /**
-   * Analog turntable speed/pitch coupling: disables digital time-stretching
-   * so ±8% pitch and 33⅓/45 speed changes shift pitch & tempo together like vinyl.
-   */
-  setPlaybackRate(rate: number): void {
-    const safeRate = Math.max(0.5, Math.min(2.0, rate));
+  private applyEffectivePlaybackRate(): void {
+    const safeRate = Math.max(0.5, Math.min(2.0, this.nominalRate * this.nudgeRateFactor));
     const el = this.audio as HTMLAudioElement & {
       preservesPitch?: boolean;
       webkitPreservesPitch?: boolean;
@@ -285,6 +289,21 @@ class AudioEngineSingleton {
     if ('preservesPitch' in el) el.preservesPitch = isNominal;
     if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = isNominal;
     this.audio.playbackRate = safeRate;
+  }
+
+  /**
+   * Analog turntable speed/pitch coupling: disables digital time-stretching
+   * so ±8% pitch and 33⅓/45 speed changes shift pitch & tempo together like vinyl.
+   */
+  setPlaybackRate(rate: number): void {
+    this.nominalRate = Math.max(0.5, Math.min(2.0, rate));
+    this.applyEffectivePlaybackRate();
+  }
+
+  /** Temporary platter-rim finger brake/nudge multiplier (1.0 = untouched, <1.0 = finger drag) */
+  setPlatterNudge(factor: number): void {
+    this.nudgeRateFactor = Math.max(0.65, Math.min(1.18, factor));
+    this.applyEffectivePlaybackRate();
   }
 
   getCurrentTime(): number {

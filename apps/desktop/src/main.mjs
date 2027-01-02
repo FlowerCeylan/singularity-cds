@@ -7,7 +7,19 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, shell } from 'electron';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const SERVER_ENTRY = path.join(REPO_ROOT, 'apps', 'server', 'dist', 'index.js');
+const IS_PACKAGED = app.isPackaged;
+const SERVER_DIR = IS_PACKAGED ? path.join(process.resourcesPath, 'server') : REPO_ROOT;
+const SERVER_ENTRY = IS_PACKAGED
+  ? path.join(process.resourcesPath, 'server', 'dist', 'index.js')
+  : path.join(REPO_ROOT, 'apps', 'server', 'dist', 'index.js');
+const PACKAGED_WEB_DIR = IS_PACKAGED ? path.join(process.resourcesPath, 'web') : '';
+const PACKAGED_NODE_BIN = IS_PACKAGED
+  ? path.join(
+      process.resourcesPath,
+      'runtime',
+      process.platform === 'win32' ? 'node.exe' : 'node',
+    )
+  : '';
 const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
 
 const DEV_URL = process.env.VINYL_DEV_URL?.trim() || '';
@@ -18,20 +30,39 @@ let serverProcess = null;
 let serverUrl = null;
 let quitting = false;
 
-function isNode22Plus(binary) {
-  const res = spawnSync(binary, ['-p', 'process.versions.node'], {
-    encoding: 'utf8',
-    timeout: 3000,
-    windowsHide: true,
-  });
-  if (res.status !== 0 || !res.stdout) return false;
-  const parts = res.stdout.trim().split('.').map(Number);
-  const major = parts[0] || 0;
-  const minor = parts[1] || 0;
-  return major > 22 || (major === 22 && minor >= 13);
+function hasNodeSqliteSupport(binary, asElectronNode = false) {
+  if (!binary) return false;
+  const probeEnv = { ...process.env };
+  if (asElectronNode) probeEnv.ELECTRON_RUN_AS_NODE = '1';
+  else delete probeEnv.ELECTRON_RUN_AS_NODE;
+
+  const res = spawnSync(
+    binary,
+    [
+      '-e',
+      "const [a,b]=process.versions.node.split('.').map(Number); if(a<22||(a===22&&b<13)) process.exit(1); import('node:sqlite').then(()=>process.exit(0),()=>process.exit(1));",
+    ],
+    {
+      encoding: 'utf8',
+      timeout: 10000,
+      windowsHide: true,
+      env: probeEnv,
+    },
+  );
+  return res.status === 0;
 }
 
-function resolveNode22Binary() {
+function resolveNodeRuntime() {
+  // 1. In packaged standalone .exe, prefer bundled Node 22 runtime if present (100% self-contained!)
+  if (IS_PACKAGED && PACKAGED_NODE_BIN && fs.existsSync(PACKAGED_NODE_BIN)) {
+    return { binary: PACKAGED_NODE_BIN, asElectronNode: false };
+  }
+
+  // 2. If Electron's embedded Node supports node:sqlite directly, reuse it with 0 extra size
+  if (IS_PACKAGED && hasNodeSqliteSupport(process.execPath, true)) {
+    return { binary: process.execPath, asElectronNode: true };
+  }
+
   const platformCandidates =
     process.platform === 'darwin'
       ? [
@@ -50,24 +81,38 @@ function resolveNode22Binary() {
   const candidates = [process.env.VINYL_NODE_BIN, ...platformCandidates, 'node'].filter(Boolean);
 
   for (const candidate of candidates) {
-    if (isNode22Plus(candidate)) {
-      return candidate;
+    if (hasNodeSqliteSupport(candidate, false)) {
+      return { binary: candidate, asElectronNode: false };
     }
+  }
+
+  if (hasNodeSqliteSupport(process.execPath, true)) {
+    return { binary: process.execPath, asElectronNode: true };
   }
 
   throw new Error(
     process.platform === 'win32'
-      ? 'Node.js 22.13+ is required (built-in node:sqlite). Install via: winget install OpenJS.NodeJS.LTS'
-      : 'Node.js 22.13+ is required for the local lossless engine (built-in node:sqlite). Install via: brew install node@22',
+      ? 'Node.js 22.13+ with built-in node:sqlite is required. Install via: winget install OpenJS.NodeJS.LTS'
+      : 'Node.js 22.13+ with built-in node:sqlite is required. Install via: brew install node@22',
   );
 }
 
-function buildChildEnv() {
+function buildChildEnv(asElectronNode) {
   const env = {
     ...process.env,
     PORT: '0',
     HOST: '127.0.0.1',
   };
+
+  if (asElectronNode) {
+    env.ELECTRON_RUN_AS_NODE = '1';
+  } else {
+    delete env.ELECTRON_RUN_AS_NODE;
+  }
+
+  if (PACKAGED_WEB_DIR) {
+    env.VINYL_WEB_DIST_DIR = PACKAGED_WEB_DIR;
+  }
 
   if (process.platform === 'darwin') {
     const macPrefix = [
@@ -87,12 +132,15 @@ function startLocalServer() {
     throw new Error(`Server bundle not found at ${SERVER_ENTRY}. Run "pnpm build" first.`);
   }
 
-  const nodeBin = resolveNode22Binary();
+  const runtime = resolveNodeRuntime();
+  console.log(
+    `[desktop] Starting local audio server via ${runtime.binary} (embedded=${runtime.asElectronNode})`,
+  );
 
   return new Promise((resolve, reject) => {
-    const child = spawn(nodeBin, [SERVER_ENTRY], {
-      cwd: REPO_ROOT,
-      env: buildChildEnv(),
+    const child = spawn(runtime.binary, [SERVER_ENTRY], {
+      cwd: SERVER_DIR,
+      env: buildChildEnv(runtime.asElectronNode),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -216,7 +264,8 @@ function buildAppMenu() {
 }
 
 function failSmoke(reason) {
-  console.error(`::error title=Electron Smoke Test Failed::${reason}`);
+  const flatReason = String(reason).replace(/\r?\n/g, ' | ').slice(0, 900);
+  console.error(`::error title=Electron Smoke Test Failed::${flatReason}`);
   console.error(`[smoke] FAILED: ${reason}`);
   quitting = true;
   stopLocalServer();
@@ -228,11 +277,12 @@ function createWindow(url) {
 
   const win = new BrowserWindow({
     title: 'Singularity Turntable',
-    width: 1320,
+    width: 1380,
     height: 860,
     minWidth: 960,
-    minHeight: 680,
-    backgroundColor: '#111110',
+    minHeight: 640,
+    backgroundColor: '#0c0907',
+    autoHideMenuBar: true,
     show: false,
     ...(isMac
       ? {
@@ -249,8 +299,16 @@ function createWindow(url) {
   });
 
   if (!IS_SMOKE_TEST) {
+    const showFallback = setTimeout(() => {
+      if (!win.isDestroyed() && !win.isVisible()) {
+        win.show();
+      }
+    }, 3500);
     win.once('ready-to-show', () => {
-      win.show();
+      clearTimeout(showFallback);
+      if (!win.isDestroyed()) {
+        win.show();
+      }
     });
   }
 

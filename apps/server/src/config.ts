@@ -45,8 +45,10 @@ export function loadConfig(): ServerConfig {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(coversDir, { recursive: true });
 
-  // Relative to apps/server/dist or apps/server/src -> ../../web/dist
-  const webDistDir = path.resolve(import.meta.dirname, '..', '..', 'web', 'dist');
+  // Packaged standalone .exe passes VINYL_WEB_DIST_DIR pointing into resources/web
+  const webDistDir = process.env.VINYL_WEB_DIST_DIR?.trim()
+    ? path.resolve(process.env.VINYL_WEB_DIST_DIR.trim())
+    : path.resolve(import.meta.dirname, '..', '..', 'web', 'dist');
 
   return {
     port,

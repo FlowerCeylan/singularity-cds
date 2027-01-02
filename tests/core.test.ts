@@ -17,9 +17,11 @@ import {
   TONEARM_INNER_DEG,
   TONEARM_OUTER_DEG,
   computeGrooveBands,
+  computeVinylWarpHeight,
   dbfsToNormalizedVU,
   playbackToTonearmAngle,
   radialFractionToPlayback,
+  snapPitchWithCenterDetent,
   stepCriticallyDampedVU,
   tonearmAngleToPlayback,
 } from '../apps/web/src/utils/turntableMath.ts';
@@ -168,6 +170,18 @@ describe('Turntable groove geometry & IEC 60268-17 VU ballistics', () => {
       assert.ok(x <= target + 1e-6, `Expected no overshoot, got ${x} > ${target}`);
     }
     assert.ok(Math.abs(x - target) < 0.01);
+  });
+
+  it('snaps pitch fader into 0.0% Quartz center detent and bounds 180g vinyl micro-warp', () => {
+    assert.deepEqual(snapPitchWithCenterDetent(0.18), { value: 0, snappedToZero: true });
+    assert.deepEqual(snapPitchWithCenterDetent(-0.22), { value: 0, snappedToZero: true });
+    assert.deepEqual(snapPitchWithCenterDetent(3.44), { value: 3.4, snappedToZero: false });
+    assert.deepEqual(snapPitchWithCenterDetent(12), { value: 8, snappedToZero: false });
+
+    for (let angle = 0; angle < Math.PI * 2; angle += 0.3) {
+      const h = computeVinylWarpHeight(angle, 0.72, 0.005);
+      assert.ok(Math.abs(h) <= 0.00501, `Expected warp height within amplitude, got ${h}`);
+    }
   });
 });
 

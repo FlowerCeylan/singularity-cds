@@ -146,3 +146,31 @@ export function dbfsToNormalizedVU(db: number): number {
   const norm = (vu + 20) / 23;
   return Math.max(0, Math.min(1, norm));
 }
+
+/**
+ * Simulates the physical Quartz Lock mechanical center detent on a Technics SL-1200 pitch fader.
+ * Values within ±0.28% snap cleanly into 0.0%.
+ */
+export function snapPitchWithCenterDetent(
+  rawPitch: number,
+  detentWindow = 0.28,
+): { value: number; snappedToZero: boolean } {
+  const clamped = Math.max(-8, Math.min(8, rawPitch));
+  if (Math.abs(clamped) <= detentWindow) {
+    return { value: 0, snappedToZero: true };
+  }
+  return { value: Math.round(clamped * 10) / 10, snappedToZero: false };
+}
+
+/**
+ * Computes subtle authentic 180g vinyl micro-warp vertical breathing (in 3D scene units, ~0.35mm).
+ * Used both to gently undulate the disc and to keep the diamond stylus tracking the exact wax height.
+ */
+export function computeVinylWarpHeight(
+  platterRotRad: number,
+  contactAzimuthRad = 0.75,
+  amplitude = 0.0055,
+): number {
+  const phase = platterRotRad + contactAzimuthRad;
+  return (Math.sin(phase) * 0.72 + Math.cos(phase * 2 + 0.6) * 0.28) * amplitude;
+}

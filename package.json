@@ -9,13 +9,16 @@
     "pnpm": ">=9.0.0"
   },
   "scripts": {
-    "app": "pnpm build && pnpm --filter @vinyl/desktop start",
+    "app": "node scripts/run.mjs",
+    "start:web": "node scripts/run.mjs --web",
+    "doctor": "node scripts/run.mjs --check",
     "dev:app": "node scripts/dev-app.mjs",
     "dev": "pnpm --filter @vinyl/shared build && pnpm --parallel --filter @vinyl/server --filter @vinyl/web dev",
     "dev:lan": "pnpm --filter @vinyl/shared build && pnpm --parallel --filter @vinyl/server --filter @vinyl/web dev:lan",
     "dev:server": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server dev",
     "dev:web": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/web dev",
     "build": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server build && pnpm --filter @vinyl/web build",
+    "pack:win": "pnpm --filter @vinyl/desktop run pack:win",
     "start": "pnpm --filter @vinyl/server start",
     "test": "node --test tests/core.test.ts",
     "test:e2e": "node tests/e2e-server.test.ts",
