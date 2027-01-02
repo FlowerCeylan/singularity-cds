@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,7 +23,10 @@ function run(command, args, extraEnv = {}) {
 
 function cleanup() {
   for (const child of children) {
-    if (!child.killed) {
+    if (!child.pid || child.killed) continue;
+    if (isWin) {
+      spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' });
+    } else {
       child.kill('SIGTERM');
     }
   }
