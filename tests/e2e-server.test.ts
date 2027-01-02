@@ -228,6 +228,10 @@ describe('Live Fastify server E2E (cross-platform WAV scan + HTTP 206 Range + CO
       const headRes = await fetch(streamUrl, { method: 'HEAD' });
       assert.equal(headRes.status, 200);
       assert.equal(headRes.headers.get('accept-ranges'), 'bytes');
+    } catch (err) {
+      const msg = err instanceof Error ? `${err.message} | ${err.stack?.split('\n')[1]?.trim() ?? ''}` : String(err);
+      console.error(`::error title=E2E Server Test Failed::${msg}`);
+      throw err;
     } finally {
       await server.stop();
       fs.rmSync(tmpRoot, { recursive: true, force: true });

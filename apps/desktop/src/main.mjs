@@ -216,6 +216,7 @@ function buildAppMenu() {
 }
 
 function failSmoke(reason) {
+  console.error(`::error title=Electron Smoke Test Failed::${reason}`);
   console.error(`[smoke] FAILED: ${reason}`);
   quitting = true;
   stopLocalServer();
