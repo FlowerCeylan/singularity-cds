@@ -34,15 +34,25 @@
     "extraResources": [
       {
         "from": ".bundle/server",
-        "to": "server"
+        "to": "server",
+        "filter": [
+          "**/*",
+          "node_modules/**/*"
+        ]
       },
       {
         "from": ".bundle/web",
-        "to": "web"
+        "to": "web",
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": ".bundle/runtime",
-        "to": "runtime"
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {

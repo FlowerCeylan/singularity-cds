@@ -103,19 +103,26 @@ function main() {
   console.log('[pack] 1/4 Building @vinyl/shared, @vinyl/server, and @vinyl/web...');
   runChecked(pnpmCmd, ['build']);
 
-  console.log('[pack] 2/4 Staging production-only @vinyl/server runtime...');
+  console.log('[pack] 2/5 Staging production-only @vinyl/server runtime (hoisted, dereferenced)...');
   fs.rmSync(BUNDLE_ROOT, { recursive: true, force: true });
   fs.mkdirSync(BUNDLE_ROOT, { recursive: true });
 
-  // Deploy strictly production dependencies for @vinyl/server
+  const SERVER_RAW = path.join(BUNDLE_ROOT, '_server_raw');
+
+  // Deploy strictly production dependencies for @vinyl/server with flat hoisted layout
   runChecked(pnpmCmd, [
     '--filter',
     '@vinyl/server',
     'deploy',
     '--prod',
     '--legacy',
-    SERVER_STAGE,
+    '--config.node-linker=hoisted',
+    SERVER_RAW,
   ]);
+
+  // Dereference all symlinks/junctions into real files so electron-builder never drops them on Windows
+  fs.cpSync(SERVER_RAW, SERVER_STAGE, { recursive: true, dereference: true });
+  fs.rmSync(SERVER_RAW, { recursive: true, force: true });
 
   // Remove server TypeScript sources from staged dir and explicitly copy compiled JS dist
   fs.rmSync(path.join(SERVER_STAGE, 'src'), { recursive: true, force: true });
@@ -124,13 +131,14 @@ function main() {
 
   // Ensure @vinyl/shared compiled dist is present inside staged node_modules (since dist/ is gitignored)
   const stagedShared = path.join(SERVER_STAGE, 'node_modules', '@vinyl', 'shared');
-  if (fs.existsSync(stagedShared)) {
-    const realShared = fs.realpathSync(stagedShared);
-    const repoShared = path.join(REPO_ROOT, 'packages', 'shared');
-    if (path.resolve(realShared) !== path.resolve(repoShared)) {
-      fs.rmSync(path.join(realShared, 'src'), { recursive: true, force: true });
-      copyFilteredDir(path.join(repoShared, 'dist'), path.join(realShared, 'dist'));
-    }
+  const repoShared = path.join(REPO_ROOT, 'packages', 'shared');
+  fs.mkdirSync(stagedShared, { recursive: true });
+  fs.rmSync(path.join(stagedShared, 'src'), { recursive: true, force: true });
+  fs.copyFileSync(path.join(repoShared, 'package.json'), path.join(stagedShared, 'package.json'));
+  copyFilteredDir(path.join(repoShared, 'dist'), path.join(stagedShared, 'dist'));
+
+  if (!fs.existsSync(path.join(SERVER_STAGE, 'node_modules', 'fastify', 'package.json'))) {
+    throw new Error('Staged server bundle is missing node_modules/fastify!');
   }
 
   console.log('[pack] 3/5 Copying minified @vinyl/web static assets (zero sourcemaps)...');

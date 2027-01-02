@@ -28,4 +28,13 @@ exports.default = async function afterPack(context) {
       fs.rmSync(target, { force: true });
     }
   }
+
+  // Guarantee pruned server/node_modules is present inside resources/server (electron-builder
+  // sometimes filters out nested node_modules inside extraResources even with wildcard filters)
+  const stagedNodeModules = path.resolve(__dirname, '..', 'apps', 'desktop', '.bundle', 'server', 'node_modules');
+  const targetNodeModules = path.join(appOutDir, 'resources', 'server', 'node_modules');
+  if (fs.existsSync(stagedNodeModules) && !fs.existsSync(path.join(targetNodeModules, 'fastify'))) {
+    console.log('[afterPack] Copying pruned production server/node_modules into resources/server...');
+    fs.cpSync(stagedNodeModules, targetNodeModules, { recursive: true, dereference: true });
+  }
 };
