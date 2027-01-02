@@ -761,3 +761,235 @@ export function extractDominantColorFromImage(img: HTMLImageElement | null): str
     return '#d99643';
   }
 }
+
+/**
+ * Generates diamond/vertical machined knurling bump map for rotary potentiometer knobs,
+ * tonearm counterweight, and VTA collar so rim light catches authentic milled ridges.
+ */
+export function createKnurledMetalBumpTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#505050';
+  ctx.fillRect(0, 0, w, h);
+
+  const ridges = 64;
+  const step = w / ridges;
+  for (let i = 0; i < ridges; i++) {
+    const x = i * step;
+    const grad = ctx.createLinearGradient(x, 0, x + step, 0);
+    grad.addColorStop(0, '#2a2a2a');
+    grad.addColorStop(0.5, '#f2f2f2');
+    grad.addColorStop(1, '#2a2a2a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, 12, step, h - 24);
+  }
+
+  return configureTexture(canvas, { wrap: true, repeatX: 1, repeatY: 1 });
+}
+
+/**
+ * Generates warm architectural acoustic walnut slat wall textures for the listening-room backdrop.
+ */
+export function createAcousticSlatWallTextures(): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const w = 512;
+  const h = 512;
+
+  const albedo = document.createElement('canvas');
+  albedo.width = w;
+  albedo.height = h;
+  const aCtx = albedo.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = w;
+  bump.height = h;
+  const bCtx = bump.getContext('2d')!;
+
+  // Dark acoustic felt backing
+  aCtx.fillStyle = '#0d0b0a';
+  aCtx.fillRect(0, 0, w, h);
+  bCtx.fillStyle = '#181818';
+  bCtx.fillRect(0, 0, w, h);
+
+  const slatCount = 12;
+  const pitch = w / slatCount;
+  const slatW = pitch * 0.62;
+
+  for (let i = 0; i < slatCount; i++) {
+    const x = i * pitch + (pitch - slatW) * 0.5;
+    const grad = aCtx.createLinearGradient(x, 0, x + slatW, 0);
+    grad.addColorStop(0, '#1e140e');
+    grad.addColorStop(0.35, '#332217');
+    grad.addColorStop(0.75, '#291b12');
+    grad.addColorStop(1, '#18100b');
+    aCtx.fillStyle = grad;
+    aCtx.fillRect(x, 0, slatW, h);
+
+    // Subtle vertical wood grain
+    for (let g = 0; g < 10; g++) {
+      const gx = x + 3 + (g / 10) * (slatW - 6);
+      aCtx.fillStyle = g % 2 === 0 ? 'rgba(0,0,0,0.22)' : 'rgba(255,216,170,0.04)';
+      aCtx.fillRect(gx, 0, 1.5, h);
+    }
+
+    bCtx.fillStyle = '#d8d8d8';
+    bCtx.fillRect(x, 0, slatW, h);
+  }
+
+  return {
+    map: configureTexture(albedo, { srgb: true, wrap: true, repeatX: 5, repeatY: 2 }),
+    bumpMap: configureTexture(bump, { wrap: true, repeatX: 5, repeatY: 2 }),
+  };
+}
+
+/**
+ * Generates an authentic cream-paper IEC 60268-17 analog VU meter dial texture
+ * for the 3D Tube Phono Preamp meter bays.
+ */
+export function createVuDialTexture(channel: 'L' | 'R'): THREE.CanvasTexture {
+  const w = 512;
+  const h = 288;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm archival cream dial face with subtle incandescent side-lamp vignette
+  const bg = ctx.createRadialGradient(w * 0.5, h * 1.05, 30, w * 0.5, h * 0.65, w * 0.65);
+  bg.addColorStop(0, '#faebc4');
+  bg.addColorStop(0.6, '#ebd299');
+  bg.addColorStop(1, '#ba9450');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Inner brass shadow vignette
+  const edge = ctx.createLinearGradient(0, 0, 0, h);
+  edge.addColorStop(0, 'rgba(38, 24, 10, 0.34)');
+  edge.addColorStop(0.16, 'rgba(38, 24, 10, 0)');
+  edge.addColorStop(0.86, 'rgba(38, 24, 10, 0)');
+  edge.addColorStop(1, 'rgba(38, 24, 10, 0.42)');
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, w, h);
+
+  const cx = w * 0.5;
+  const cy = h * 1.06;
+  const arcR = 205;
+
+  // Main black scale arc (-42deg to +16deg -> -20 to 0 VU)
+  ctx.strokeStyle = '#241b13';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, arcR, (-132 * Math.PI) / 180, (-74 * Math.PI) / 180);
+  ctx.stroke();
+
+  // Red overload zone (0 to +3 VU)
+  ctx.strokeStyle = '#b9261d';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(cx, cy, arcR, (-74 * Math.PI) / 180, (-48 * Math.PI) / 180);
+  ctx.stroke();
+
+  // Minor radial ticks
+  for (let deg = -42; deg <= 42; deg += 6) {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    const isRed = deg >= 16;
+    ctx.strokeStyle = isRed ? '#b9261d' : '#241b13';
+    ctx.lineWidth = deg % 12 === 0 ? 3.5 : 1.8;
+    const r0 = arcR - 14;
+    const r1 = deg % 12 === 0 ? arcR + 14 : arcR + 6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(rad) * r0, cy + Math.sin(rad) * r0);
+    ctx.lineTo(cx + Math.cos(rad) * r1, cy + Math.sin(rad) * r1);
+    ctx.stroke();
+  }
+
+  // Scale labels
+  const labels = [
+    { text: '-20', deg: -41, red: false },
+    { text: '-10', deg: -26, red: false },
+    { text: '-5', deg: -10, red: false },
+    { text: '-2', deg: 5, red: false },
+    { text: '0', deg: 17, red: true },
+    { text: '+3', deg: 39, red: true },
+  ];
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const item of labels) {
+    const rad = ((item.deg - 90) * Math.PI) / 180;
+    const r = arcR + 30;
+    ctx.fillStyle = item.red ? '#b9261d' : '#241b13';
+    ctx.font = item.red ? '700 22px "SF Mono", Menlo, monospace' : '600 20px "SF Mono", Menlo, monospace';
+    ctx.fillText(item.text, cx + Math.cos(rad) * r, cy + Math.sin(rad) * r);
+  }
+
+  ctx.fillStyle = '#241b13';
+  ctx.font = '700 32px Georgia, "Times New Roman", serif';
+  ctx.fillText('VU', cx, h * 0.62);
+
+  ctx.fillStyle = 'rgba(36, 27, 19, 0.7)';
+  ctx.font = '600 15px "SF Mono", Menlo, monospace';
+  ctx.fillText(`CH ${channel} · IEC 60268-17`, cx, h * 0.76);
+
+  return configureTexture(canvas, { srgb: true });
+}
+
+/**
+ * Generates brushed dark-anodized aluminum preamp faceplate texture with laser-etched markings.
+ */
+export function createPreampFaceplateTexture(): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 440;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#2a2826');
+  grad.addColorStop(0.45, '#1d1c1a');
+  grad.addColorStop(1, '#141312');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Horizontal micro-brushed hairline texture
+  for (let y = 0; y < h; y += 2) {
+    const alpha = 0.015 + Math.random() * 0.025;
+    ctx.fillStyle = y % 4 === 0 ? `rgba(255,248,236,${alpha})` : `rgba(0,0,0,${alpha * 1.4})`;
+    ctx.fillRect(0, y, w, 1);
+  }
+
+  // Hairline engraved border & model badge
+  ctx.strokeStyle = 'rgba(218, 180, 114, 0.34)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 18, w - 36, h - 36);
+
+  ctx.fillStyle = '#d4b06b';
+  ctx.font = '700 20px Georgia, "Times New Roman", serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('SINGULARITY  PHONO-01', w * 0.5, 48);
+
+  ctx.fillStyle = 'rgba(232, 224, 210, 0.68)';
+  ctx.font = '600 13px "SF Mono", Menlo, monospace';
+  ctx.fillText('CLASS-A  TUBE  PHONO  STAGE  ·  PURE  DIRECT', w * 0.5, 70);
+
+  // Bottom engraved knob legends (aligned to the 3 rotary knobs)
+  const knobLabels = [
+    { x: w * 0.22, label: 'OUTPUT' },
+    { x: w * 0.5, label: 'WARMTH' },
+    { x: w * 0.78, label: 'DUST' },
+  ];
+  ctx.fillStyle = 'rgba(236, 228, 214, 0.8)';
+  ctx.font = '700 16px "SF Mono", Menlo, monospace';
+  for (const k of knobLabels) {
+    ctx.fillText(k.label, k.x, h - 32);
+  }
+
+  return configureTexture(canvas, { srgb: true });
+}

@@ -18,6 +18,7 @@
     "dev:server": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server dev",
     "dev:web": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/web dev",
     "build": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server build && pnpm --filter @vinyl/web build",
+    "pack:win": "pnpm --filter @vinyl/desktop run pack:win",
     "start": "pnpm --filter @vinyl/server start",
     "test": "node --test tests/core.test.ts",
     "test:e2e": "node tests/e2e-server.test.ts",

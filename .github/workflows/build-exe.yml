@@ -1,0 +1,66 @@
+name: Build Standalone Windows EXE
+
+on:
+  push:
+    branches: [main, feat/skeuomorphic-physical-turntable]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: build-exe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-exe:
+    name: Windows x64 Portable EXE (Slim LZMA)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build slim standalone Windows portable .exe
+        run: pnpm pack:win
+
+      - name: Smoke-test packaged standalone EXE (using embedded Node 22, zero external Node)
+        shell: pwsh
+        run: |
+          $exe = "apps\desktop\release\win-unpacked\Singularity Turntable.exe"
+          if (-not (Test-Path $exe)) { throw "Packaged EXE not found at $exe" }
+          $tmpData = Join-Path $env:TEMP ("vinyl-exe-smoke-" + [guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $tmpData | Out-Null
+          $env:VINYL_SMOKE_TEST = "1"
+          $env:VINYL_DATA_DIR = $tmpData
+          $proc = Start-Process -FilePath $exe -NoNewWindow -PassThru -Wait
+          Remove-Item -Recurse -Force $tmpData -ErrorAction SilentlyContinue
+          if ($proc.ExitCode -ne 0) {
+            throw "Packaged EXE smoke test exited with code $($proc.ExitCode)"
+          }
+          Write-Host "Packaged standalone EXE smoke test PASSED!"
+
+      - name: Report final portable EXE size
+        shell: pwsh
+        run: |
+          $portable = Get-Item "apps\desktop\release\Singularity-Turntable-Portable-win-x64.exe"
+          $mb = [math]::Round($portable.Length / 1MB, 2)
+          Write-Host "Final Portable EXE: $($portable.Name) -> $mb MB"
+
+      - name: Upload Windows Portable EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Singularity-Turntable-Portable-win-x64
+          path: apps/desktop/release/Singularity-Turntable-Portable-win-x64.exe
+          retention-days: 90

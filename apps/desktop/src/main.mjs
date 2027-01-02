@@ -7,7 +7,12 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, shell } from 'electron';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const SERVER_ENTRY = path.join(REPO_ROOT, 'apps', 'server', 'dist', 'index.js');
+const IS_PACKAGED = app.isPackaged;
+const SERVER_DIR = IS_PACKAGED ? path.join(process.resourcesPath, 'server') : REPO_ROOT;
+const SERVER_ENTRY = IS_PACKAGED
+  ? path.join(process.resourcesPath, 'server', 'dist', 'index.js')
+  : path.join(REPO_ROOT, 'apps', 'server', 'dist', 'index.js');
+const PACKAGED_WEB_DIR = IS_PACKAGED ? path.join(process.resourcesPath, 'web') : '';
 const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
 
 const DEV_URL = process.env.VINYL_DEV_URL?.trim() || '';
@@ -31,7 +36,13 @@ function isNode22Plus(binary) {
   return major > 22 || (major === 22 && minor >= 13);
 }
 
-function resolveNode22Binary() {
+function resolveNodeRuntime() {
+  // In packaged standalone .exe, reuse Electron 35's built-in Node 22.14+ (includes node:sqlite!)
+  // so users need ZERO external Node.js installation and the .exe stays ~80MB smaller.
+  if (IS_PACKAGED) {
+    return { binary: process.execPath, asElectronNode: true };
+  }
+
   const platformCandidates =
     process.platform === 'darwin'
       ? [
@@ -51,24 +62,30 @@ function resolveNode22Binary() {
 
   for (const candidate of candidates) {
     if (isNode22Plus(candidate)) {
-      return candidate;
+      return { binary: candidate, asElectronNode: false };
     }
   }
 
-  throw new Error(
-    process.platform === 'win32'
-      ? 'Node.js 22.13+ is required (built-in node:sqlite). Install via: winget install OpenJS.NodeJS.LTS'
-      : 'Node.js 22.13+ is required for the local lossless engine (built-in node:sqlite). Install via: brew install node@22',
-  );
+  // Fallback to Electron's embedded Node 22 runtime if external Node 22 is missing
+  return { binary: process.execPath, asElectronNode: true };
 }
 
-function buildChildEnv() {
+function buildChildEnv(asElectronNode) {
   const env = {
     ...process.env,
     PORT: '0',
     HOST: '127.0.0.1',
   };
-  delete env.ELECTRON_RUN_AS_NODE;
+
+  if (asElectronNode) {
+    env.ELECTRON_RUN_AS_NODE = '1';
+  } else {
+    delete env.ELECTRON_RUN_AS_NODE;
+  }
+
+  if (PACKAGED_WEB_DIR) {
+    env.VINYL_WEB_DIST_DIR = PACKAGED_WEB_DIR;
+  }
 
   if (process.platform === 'darwin') {
     const macPrefix = [
@@ -88,13 +105,15 @@ function startLocalServer() {
     throw new Error(`Server bundle not found at ${SERVER_ENTRY}. Run "pnpm build" first.`);
   }
 
-  const nodeBin = resolveNode22Binary();
-  console.log(`[desktop] Starting local audio server via ${nodeBin}`);
+  const runtime = resolveNodeRuntime();
+  console.log(
+    `[desktop] Starting local audio server via ${runtime.binary} (embedded=${runtime.asElectronNode})`,
+  );
 
   return new Promise((resolve, reject) => {
-    const child = spawn(nodeBin, [SERVER_ENTRY], {
-      cwd: REPO_ROOT,
-      env: buildChildEnv(),
+    const child = spawn(runtime.binary, [SERVER_ENTRY], {
+      cwd: SERVER_DIR,
+      env: buildChildEnv(runtime.asElectronNode),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -230,11 +249,12 @@ function createWindow(url) {
 
   const win = new BrowserWindow({
     title: 'Singularity Turntable',
-    width: 1320,
+    width: 1380,
     height: 860,
     minWidth: 960,
-    minHeight: 680,
-    backgroundColor: '#111110',
+    minHeight: 640,
+    backgroundColor: '#0c0907',
+    autoHideMenuBar: true,
     show: false,
     ...(isMac
       ? {
