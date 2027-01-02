@@ -18,7 +18,7 @@
     "build": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server build && pnpm --filter @vinyl/web build",
     "start": "pnpm --filter @vinyl/server start",
     "test": "node --test tests/core.test.ts",
-    "test:e2e": "node --test tests/e2e-server.test.ts",
+    "test:e2e": "node tests/e2e-server.test.ts",
     "test:smoke": "node scripts/smoke-desktop.mjs",
     "typecheck": "pnpm --filter @vinyl/shared build && pnpm --filter @vinyl/server typecheck && pnpm --filter @vinyl/web typecheck",
     "lint": "eslint packages apps"

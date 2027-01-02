@@ -33,6 +33,7 @@ const child = spawn(pnpmCmd, ['--filter', '@vinyl/desktop', 'start'], {
 });
 
 let sawPass = false;
+let stderrTail = '';
 
 child.stdout.on('data', (chunk) => {
   const text = chunk.toString('utf8');
@@ -43,10 +44,14 @@ child.stdout.on('data', (chunk) => {
 });
 
 child.stderr.on('data', (chunk) => {
-  process.stderr.write(chunk.toString('utf8'));
+  const text = chunk.toString('utf8');
+  process.stderr.write(text);
+  stderrTail = (stderrTail + text).slice(-800);
 });
 
 const timeout = setTimeout(() => {
+  const msg = `Timed out after 40s | ${stderrTail.replace(/\r?\n/g, ' \\n ')}`;
+  process.stdout.write(`\n::error title=Smoke Runner Timeout::${msg}\n`);
   console.error('[smoke-runner] Timed out after 40s');
   child.kill('SIGTERM');
   cleanup();
@@ -59,6 +64,8 @@ child.on('exit', (code) => {
   if (code === 0 && sawPass) {
     process.exit(0);
   }
+  const msg = `Failed (exitCode=${code}, sawPass=${sawPass}) | ${stderrTail.replace(/\r?\n/g, ' \\n ')}`;
+  process.stdout.write(`\n::error title=Smoke Runner Failed::${msg}\n`);
   console.error(`[smoke-runner] Failed (exitCode=${code}, sawPass=${sawPass})`);
   process.exit(code || 1);
 });

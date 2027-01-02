@@ -148,8 +148,10 @@ describe('Live Fastify server E2E (cross-platform WAV scan + HTTP 206 Range + CO
     fs.writeFileSync(path.join(albumDir, '01 - Midnight Tape.wav'), wavBytes);
     fs.writeFileSync(path.join(albumDir, 'cover.png'), TINY_PNG);
 
-    const server = await startCompiledServer(dataDir);
+    let server: { baseUrl: string; stop: () => Promise<void> } | null = null;
     try {
+      server = await startCompiledServer(dataDir);
+
       // 1. Health check
       const healthRes = await fetch(`${server.baseUrl}/api/health`);
       assert.equal(healthRes.status, 200);
@@ -229,12 +231,19 @@ describe('Live Fastify server E2E (cross-platform WAV scan + HTTP 206 Range + CO
       assert.equal(headRes.status, 200);
       assert.equal(headRes.headers.get('accept-ranges'), 'bytes');
     } catch (err) {
-      const msg = err instanceof Error ? `${err.message} | ${err.stack?.split('\n')[1]?.trim() ?? ''}` : String(err);
-      console.error(`::error title=E2E Server Test Failed::${msg}`);
+      const raw = err instanceof Error ? `${err.message} | ${err.stack ?? ''}` : String(err);
+      const singleLine = raw.replace(/\r?\n/g, ' \\n ').slice(0, 800);
+      process.stdout.write(`\n::error title=E2E Server Test Failed::${singleLine}\n`);
       throw err;
     } finally {
-      await server.stop();
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      if (server) {
+        await server.stop();
+      }
+      try {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      } catch {
+        // Ignore transient Windows file handle release delay
+      }
     }
   });
 });
